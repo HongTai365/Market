@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root { --c: #1a73e8; --muted: #5f6368; --line: #dadce0; --ok: #188038; --warn: #b06000; --err: #c5221f; }
+  * { box-sizing: border-box; }
+  body { font: 13px/1.5 "Noto Sans TC", "Microsoft JhengHei", Arial, sans-serif; color: #202124; margin: 0; padding: 12px; }
+  h2 { font-size: 14px; margin: 16px 0 6px; display: flex; justify-content: space-between; align-items: baseline; }
+  h2 small { font-weight: normal; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+  label { cursor: pointer; display: flex; align-items: center; gap: 4px; }
+  .group { margin-top: 6px; }
+  .group-title { font-weight: bold; font-size: 12px; color: var(--muted); }
+  a.link { color: var(--c); cursor: pointer; font-size: 12px; text-decoration: none; margin-left: 6px; }
+  button { font: inherit; border-radius: 6px; padding: 7px 12px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button.primary { background: var(--c); color: #fff; border-color: var(--c); font-weight: bold; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  input[type=text], input[type=password], input[type=number], select { font: inherit; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; width: 100%; }
+  .bar { height: 6px; background: #e8eaed; border-radius: 3px; overflow: hidden; margin: 2px 0 6px; }
+  .bar > div { height: 100%; background: var(--c); }
+  .bar.full > div { background: var(--warn); }
+  #status { white-space: pre-wrap; }
+  .state { font-weight: bold; }
+  .state.done { color: var(--ok); } .state.error { color: var(--err); } .state.stopped { color: var(--warn); }
+  .msg { padding: 6px 8px; border-radius: 6px; margin-top: 8px; display: none; }
+  .msg.err { background: #fce8e6; color: var(--err); display: block; }
+  .msg.ok { background: #e6f4ea; color: var(--ok); display: block; }
+  details summary { cursor: pointer; color: var(--muted); margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<div id="keyBox" class="box" style="display:none">
+  <b>第一步：設定 Google Maps API 金鑰</b>
+  <div class="muted">金鑰只存在這份試算表的指令碼設定裡。申請方式請看安裝說明。</div>
+  <input id="apiKey" type="password" placeholder="貼上 API 金鑰" style="margin-top:6px">
+  <div class="row"><button class="primary" onclick="saveKey()">儲存金鑰</button></div>
+</div>
+
+<h2>行業 <small><a class="link" onclick="checkAll('ind',true)">全選</a><a class="link" onclick="checkAll('ind',false)">全不選</a></small></h2>
+<div class="box">
+  <div id="industries" class="grid"></div>
+  <div class="muted" style="margin-top:4px">美髮業會自動排除。要改關鍵字或新增行業，請編輯「行業關鍵字」工作表。</div>
+</div>
+
+<h2>地區 <small><a class="link" onclick="checkAll('cty',true)">全台灣</a><a class="link" onclick="checkAll('cty',false)">全不選</a></small></h2>
+<div class="box">
+  <div id="regions"></div>
+  <div style="margin-top:8px">
+    <label><input type="radio" name="level" value="district" checked onchange="updateEstimate()"> 依鄉鎮市區搜尋（最完整，建議）</label>
+    <label><input type="radio" name="level" value="county" onchange="updateEstimate()"> 依縣市搜尋（較快，但每縣市每關鍵字最多 60 家）</label>
+  </div>
+</div>
+
+<h2>比對既有名單</h2>
+<div class="box">
+  <div class="muted">勾選你原本存放店家名單的工作表。店名＋地址或電話相同的店家不會重複加入（會自動找「店名、地址、電話」欄位）。「蒐集名單」本身一定會比對。</div>
+  <div id="sheets" style="margin-top:4px"></div>
+</div>
+
+<div style="margin-top:10px">
+  <label><input type="checkbox" id="phones" checked> 查詢電話（每月免費額度較少）</label>
+</div>
+
+<div class="muted" id="estimate" style="margin-top:6px"></div>
+<div class="row">
+  <button class="primary" id="btnStart" onclick="start(false)">開始搜尋</button>
+  <button id="btnFill" onclick="start(true)" title="不重新搜尋，只補還沒查到的店名、地址、電話">只補資料</button>
+  <button id="btnResume" onclick="resume()" style="display:none">繼續</button>
+  <button id="btnStop" onclick="stop()" style="display:none">停止</button>
+</div>
+<div id="msg" class="msg"></div>
+
+<h2>進度</h2>
+<div class="box">
+  <div>狀態：<span id="state" class="state">—</span></div>
+  <div id="progressWrap" style="display:none"><div class="bar"><div id="progress" style="width:0"></div></div></div>
+  <div id="status" class="muted"></div>
+</div>
+
+<h2>本月免費額度 <small class="muted" id="month"></small></h2>
+<div class="box">
+  <div>店名／地址：<span id="uPro"></span></div>
+  <div class="bar" id="barProWrap"><div id="barPro"></div></div>
+  <div>電話：<span id="uEnt"></span></div>
+  <div class="bar" id="barEntWrap"><div id="barEnt"></div></div>
+  <div class="muted">搜尋本身不收費。達到上限會自動停下，剩下的下個月再補。</div>
+</div>
+
+<h2>自動排程</h2>
+<div class="box">
+  <select id="schedule">
+    <option value="0">不自動執行</option>
+    <option value="1">每週一早上 9 點</option>
+    <option value="2">每兩週的週一早上 9 點</option>
+  </select>
+  <div class="row"><button onclick="saveSchedule()">用目前勾選的條件儲存排程</button></div>
+  <div class="muted" id="scheduleInfo"></div>
+</div>
+
+<details>
+  <summary>進階設定</summary>
+  <div class="box" style="margin-top:6px">
+    <div>每月上限：店名／地址（Google 免費 5,000）</div>
+    <input id="limitPro" type="number" min="0">
+    <div style="margin-top:6px">每月上限：電話（Google 免費 1,000）</div>
+    <input id="limitEnt" type="number" min="0">
+    <div class="row"><button onclick="saveLimits()">儲存上限</button></div>
+    <div class="row"><button onclick="showKeyBox()">更換 API 金鑰</button></div>
+  </div>
+</details>
+
+<script>
+  var DATA = null, pollTimer = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+
+  function showMsg(text, ok) {
+    var m = $('msg');
+    m.className = 'msg ' + (ok ? 'ok' : 'err');
+    m.textContent = text;
+  }
+  function clearMsg() { $('msg').className = 'msg'; }
+  function errText(e) { return (e && e.message) || String(e); }
+
+  function init() {
+    call('getInitData').then(function (d) {
+      DATA = d;
+      $('keyBox').style.display = d.hasKey ? 'none' : 'block';
+      renderIndustries(d.industries);
+      renderRegions(d.regions);
+      renderSheets(d.sheets);
+      applyOptions(d.lastOptions);
+      if (d.schedule) {
+        $('schedule').value = String(d.schedule.weeks);
+        $('scheduleInfo').textContent = '已排程：' + describe(d.schedule.opts);
+      }
+      renderStatus(d.status);
+      updateEstimate();
+      if (d.status.running) startPolling();
+    }).catch(function (e) { showMsg(errText(e)); });
+  }
+
+  function renderIndustries(list) {
+    $('industries').innerHTML = list.map(function (x) {
+      return '<label title="' + esc(x.keywords.join('、')) + '"><input type="checkbox" class="ind" value="' +
+        esc(x.name) + '" checked onchange="updateEstimate()"> ' + esc(x.name) + '</label>';
+    }).join('');
+  }
+
+  function renderRegions(regions) {
+    var groups = {};
+    regions.forEach(function (r) { (groups[r.group] = groups[r.group] || []).push(r); });
+    $('regions').innerHTML = Object.keys(groups).map(function (g) {
+      return '<div class="group"><span class="group-title">' + esc(g) + '</span>' +
+        '<a class="link" onclick="checkGroup(\'' + esc(g) + '\')">全選</a>' +
+        '<div class="grid">' + groups[g].map(function (r) {
+          return '<label><input type="checkbox" class="cty" data-group="' + esc(g) + '" value="' + esc(r.county) +
+            '" onchange="updateEstimate()"> ' + esc(r.county) + ' <span class="muted">' + r.districts.length + '</span></label>';
+        }).join('') + '</div></div>';
+    }).join('');
+  }
+
+  function renderSheets(names) {
+    $('sheets').innerHTML = names.length ? names.map(function (n) {
+      return '<label><input type="checkbox" class="sht" value="' + esc(n) + '"> ' + esc(n) + '</label>';
+    }).join('') : '<span class="muted">（這份試算表沒有其他工作表。可以把既有名單複製一份進來再勾選）</span>';
+  }
+
+  function checkAll(cls, on) {
+    document.querySelectorAll('.' + cls).forEach(function (c) { c.checked = on; });
+    updateEstimate();
+  }
+  function checkGroup(g) {
+    document.querySelectorAll('.cty[data-group="' + g + '"]').forEach(function (c) { c.checked = true; });
+    updateEstimate();
+  }
+  function checked(cls) {
+    return Array.prototype.filter.call(document.querySelectorAll('.' + cls), function (c) { return c.checked; })
+      .map(function (c) { return c.value; });
+  }
+
+  function options() {
+    return {
+      industries: checked('ind'),
+      counties: checked('cty'),
+      level: document.querySelector('input[name=level]:checked').value,
+      compareSheets: checked('sht'),
+      phones: $('phones').checked
+    };
+  }
+
+  function applyOptions(o) {
+    if (!o) return;
+    document.querySelectorAll('.ind').forEach(function (c) { c.checked = o.industries.indexOf(c.value) >= 0; });
+    document.querySelectorAll('.cty').forEach(function (c) { c.checked = o.counties.indexOf(c.value) >= 0; });
+    document.querySelectorAll('.sht').forEach(function (c) { c.checked = o.compareSheets.indexOf(c.value) >= 0; });
+    var lv = document.querySelector('input[name=level][value="' + o.level + '"]');
+    if (lv) lv.checked = true;
+    $('phones').checked = o.phones !== false;
+  }
+
+  function countQueries(o) {
+    var kw = DATA.industries.filter(function (x) { return o.industries.indexOf(x.name) >= 0; })
+      .reduce(function (s, x) { return s + x.keywords.length; }, 0);
+    var areas = DATA.regions.filter(function (r) { return o.counties.indexOf(r.county) >= 0; })
+      .reduce(function (s, r) { return s + (o.level === 'county' ? 1 : r.districts.length); }, 0);
+    return kw * areas;
+  }
+
+  function updateEstimate() {
+    if (!DATA) return;
+    var n = countQueries(options());
+    var min = Math.max(1, Math.round(n / 20 * 4 / 60));  // 約每 20 組 4 秒
+    $('estimate').textContent = n ? '將執行 ' + n.toLocaleString() + ' 組搜尋，約需 ' + min +
+      ' 分鐘以上（會分段自動接續，可以關掉面板）。搜尋不收費。' : '請勾選行業和地區。';
+  }
+
+  function describe(o) {
+    return o.industries.join('、') + '｜' + (o.counties.length === DATA.regions.length ? '全台灣' : o.counties.join('、')) +
+      '｜' + (o.level === 'county' ? '依縣市' : '依鄉鎮市區');
+  }
+
+  function setBusy(running) {
+    $('btnStart').disabled = running;
+    $('btnFill').disabled = running;
+    $('btnStop').style.display = running ? '' : 'none';
+  }
+
+  function renderStatus(s) {
+    var j = s.job;
+    $('state').textContent = s.label;
+    $('state').className = 'state ' + j.state;
+    setBusy(s.running);
+    var canResume = !s.running && (j.state === 'stopped' || j.state === 'error' ||
+      ['searching', 'details', 'phones'].indexOf(j.state) >= 0);
+    $('btnResume').style.display = canResume ? '' : 'none';
+
+    var lines = [];
+    if (j.state === 'searching' && j.total) {
+      $('progressWrap').style.display = '';
+      $('progress').style.width = Math.round(j.pos / j.total * 100) + '%';
+      lines.push('搜尋 ' + j.pos.toLocaleString() + ' / ' + j.total.toLocaleString() + ' 組，發現新店家 ' + j.found.toLocaleString() + ' 家');
+    } else {
+      $('progressWrap').style.display = 'none';
+    }
+    if (j.state !== 'idle' && j.state !== 'searching') {
+      lines.push('本次：新店家 ' + (j.found || 0) + '，已收錄 ' + (j.added || 0) + '，補上電話 ' + (j.phones || 0));
+    }
+    if (j.message) lines.push(j.message);
+    lines.push('蒐集名單共 ' + s.outCount.toLocaleString() + ' 家' +
+      (s.pendingDetails ? '；待查店名 ' + s.pendingDetails + ' 家' : '') +
+      (s.pendingPhones ? '；待查電話 ' + s.pendingPhones + ' 家' : ''));
+    $('status').textContent = lines.join('\n');
+
+    var u = s.usage;
+    $('month').textContent = u.month;
+    $('uPro').textContent = u.pro.toLocaleString() + ' / ' + u.limitPro.toLocaleString();
+    $('uEnt').textContent = u.ent.toLocaleString() + ' / ' + u.limitEnt.toLocaleString();
+    setBar('Pro', u.pro, u.limitPro);
+    setBar('Ent', u.ent, u.limitEnt);
+    $('limitPro').value = u.limitPro;
+    $('limitEnt').value = u.limitEnt;
+  }
+
+  function setBar(k, used, limit) {
+    var pct = limit ? Math.min(100, used / limit * 100) : 100;
+    $('bar' + k).style.width = pct + '%';
+    $('bar' + k + 'Wrap').className = 'bar' + (pct >= 100 ? ' full' : '');
+  }
+
+  function start(skipSearch) {
+    clearMsg();
+    var o = options();
+    o.skipSearch = skipSearch;
+    if (!skipSearch && !countQueries(o)) { showMsg('請至少勾選一個行業和一個地區'); return; }
+    setBusy(true);
+    call('startJob', o).then(function (s) {
+      renderStatus(s);
+      kick();
+    }).catch(function (e) { setBusy(false); showMsg(errText(e)); });
+  }
+
+  function resume() {
+    clearMsg();
+    call('resumeJob').then(function (s) { renderStatus(s); kick(); })
+      .catch(function (e) { showMsg(errText(e)); });
+  }
+
+  function kick() {
+    startPolling();
+    call('runChunk').then(renderStatus).catch(function (e) { showMsg(errText(e)); });
+  }
+
+  function stop() {
+    call('stopJob').then(function (s) { renderStatus(s); }).catch(function (e) { showMsg(errText(e)); });
+  }
+
+  function startPolling() {
+    if (pollTimer) return;
+    pollTimer = setInterval(function () {
+      call('getStatus').then(function (s) {
+        renderStatus(s);
+        if (!s.running) { clearInterval(pollTimer); pollTimer = null; }
+      }).catch(function () {});
+    }, 5000);
+  }
+
+  function saveKey() {
+    clearMsg();
+    call('saveApiKey', $('apiKey').value).then(function () {
+      $('apiKey').value = '';
+      $('keyBox').style.display = 'none';
+      showMsg('金鑰已儲存', true);
+    }).catch(function (e) { showMsg(errText(e)); });
+  }
+  function showKeyBox() { $('keyBox').style.display = 'block'; window.scrollTo(0, 0); }
+
+  function saveLimits() {
+    call('saveLimits', $('limitPro').value, $('limitEnt').value).then(function (s) {
+      renderStatus(s);
+      showMsg('上限已儲存', true);
+    }).catch(function (e) { showMsg(errText(e)); });
+  }
+
+  function saveSchedule() {
+    clearMsg();
+    var weeks = $('schedule').value;
+    var o = options();
+    call('setSchedule', weeks, o).then(function (sch) {
+      $('scheduleInfo').textContent = sch ? '已排程：' + describe(sch.opts) : '';
+      showMsg(sch ? '排程已儲存，會用目前勾選的條件自動執行' : '已取消自動執行', true);
+    }).catch(function (e) { showMsg(errText(e)); });
+  }
+
+  init();
+</script>
+</body>
+</html>

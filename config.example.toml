@@ -4,16 +4,17 @@
 # 命令列參數會覆蓋這裡的設定。API 金鑰請放環境變數 GOOGLE_MAPS_API_KEY，不要寫在這裡。
 
 [search]
-keywords = ["咖啡廳", "早午餐"]
+keywords = ["美甲", "紋繡", "醫美診所"]
 areas = ["台北市大安區", "台北市信義區"]
 language = "zh-TW"
 region = "TW"
 max_pages = 3          # 每頁 20 筆，Google 上限 3 頁
 
 [filter]
-min_rating = 4.0       # 0 = 不篩選
-min_reviews = 20       # 0 = 不篩選
+min_rating = 0         # 0 = 不篩選；沒有評分的店家預設保留
+min_reviews = 0        # 0 = 不篩選
 include_closed = false
+drop_unrated = false   # true = 排除沒有評分的店家
 
 [output]
-out = "data/咖啡廳_台北.csv"
+out = "data/美業_台北.csv"
