@@ -75,6 +75,13 @@ class ModelsTest(unittest.TestCase):
         self.assertTrue(models.keep(place("a", status="CLOSED_PERMANENTLY"), include_closed=True))
         self.assertFalse(models.keep(place("a", rating=3.9), min_rating=4.0))
         self.assertFalse(models.keep(place("a", reviews=5), min_reviews=10))
+        self.assertTrue(models.keep(place("a", rating=4.0), min_rating=4.0))  # 等於也保留
+
+    def test_unrated_kept_unless_dropped(self):
+        p = place("a")
+        del p["rating"]
+        self.assertTrue(models.keep(p, min_rating=4.0))
+        self.assertFalse(models.keep(p, min_rating=4.0, drop_unrated=True))
 
     def test_row(self):
         row = models.to_row(place("a"), "咖啡廳", "大安區")
@@ -116,6 +123,25 @@ class RunTest(unittest.TestCase):
         rows = cli.run(cfg, "k", search=lambda key, q, **kw: results[q], log=lambda *a: None)
         self.assertEqual([r["place_id"] for r in rows], ["x", "y", "z"])
         self.assertEqual(rows[2]["搜尋區域"], "B")
+
+    def test_partial_save_on_error(self):
+        calls = []
+
+        def search(key, q, **kw):
+            calls.append(q)
+            if len(calls) == 2:
+                raise api.ApiError("boom")
+            return [place("x")]
+
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out.csv")
+            argv = ["咖啡廳", "--areas", "A", "B", "--key", "k", "--out", out]
+            with mock.patch("gmc.cli.api.search_text", search), \
+                 mock.patch("sys.stderr", io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    cli.main(argv)
+            with open(out, encoding="utf-8-sig") as f:
+                self.assertEqual(len(f.read().strip().splitlines()), 2)  # 標題 + 1 筆
 
     def test_export_csv(self):
         with tempfile.TemporaryDirectory() as d:

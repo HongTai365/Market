@@ -14,6 +14,7 @@ DEFAULTS = {
     "min_rating": 0.0,
     "min_reviews": 0,
     "include_closed": False,
+    "drop_unrated": False,
 }
 
 
