@@ -1,189 +1,9 @@
-// 用模擬的 Google 試算表與 Places API 測試 apps-script/Code.gs
-// 執行：node --test tests/
+// 用模擬的 Google 試算表與 Places API 測試 apps-script/*.gs
+// 執行：node --test tests/apps_script.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
-
-const DIR = path.join(__dirname, '..', 'apps-script');
-
-/* ───── 試算表模擬 ───── */
-class Sheet {
-  constructor(name) { this.name = name; this.data = []; this.hidden = false; }
-  getName() { return this.name; }
-  getLastRow() {
-    for (let r = this.data.length - 1; r >= 0; r--) {
-      if ((this.data[r] || []).some((v) => v !== '' && v !== undefined)) return r + 1;
-    }
-    return 0;
-  }
-  getLastColumn() {
-    let m = 0;
-    this.data.forEach((r) => { for (let j = r.length - 1; j >= 0; j--) if (r[j] !== '' && r[j] !== undefined) { m = Math.max(m, j + 1); break; } });
-    return m;
-  }
-  getMaxRows() { return Math.max(1000, this.data.length); }
-  getRange(a, b, c, d) {
-    if (typeof a === 'string') {  // 'C:C' 之類
-      return new Range(this, 1, 1, 1, 1);
-    }
-    return new Range(this, a, b, c || 1, d || 1);
-  }
-  getDataRange() { return new Range(this, 1, 1, Math.max(1, this.getLastRow()), Math.max(1, this.getLastColumn())); }
-  deleteRow(r) { this.data.splice(r - 1, 1); }
-  clearContents() { this.data = []; }
-  hideSheet() { this.hidden = true; }
-  setFrozenRows() {}
-  setColumnWidth() {}
-}
-class Range {
-  constructor(sh, row, col, rows, cols) { Object.assign(this, { sh, row, col, rows, cols }); }
-  getValues() {
-    const out = [];
-    for (let i = 0; i < this.rows; i++) {
-      const r = this.sh.data[this.row - 1 + i] || [];
-      const line = [];
-      for (let j = 0; j < this.cols; j++) { const v = r[this.col - 1 + j]; line.push(v === undefined ? '' : v); }
-      out.push(line);
-    }
-    return out;
-  }
-  getDisplayValues() { return this.getValues().map((r) => r.map(String)); }
-  setValues(values) {
-    assert.strictEqual(values.length, this.rows, 'setValues 列數不符');
-    values.forEach((line, i) => {
-      assert.strictEqual(line.length, this.cols, 'setValues 欄數不符');
-      const idx = this.row - 1 + i;
-      while (this.sh.data.length <= idx) this.sh.data.push([]);
-      line.forEach((v, j) => { this.sh.data[idx][this.col - 1 + j] = v; });
-    });
-    return this;
-  }
-  setValue(v) { return this.setValues([[v]]); }
-  setFontWeight() { return this; }
-  setNumberFormat() { return this; }
-  setDataValidation(v) { this.sh.validation = v; return this; }
-}
-class Spreadsheet {
-  constructor() { this.sheets = []; }
-  getSheetByName(n) { return this.sheets.find((s) => s.name === n) || null; }
-  insertSheet(n, idx) { const s = new Sheet(n); if (idx === 0) this.sheets.unshift(s); else this.sheets.push(s); return s; }
-  getSheets() { return this.sheets; }
-}
-
-/* ───── 假的 Places API ───── */
-function makeApi() {
-  const calls = { search: 0, pro: 0, ent: 0 };
-  // 每組搜尋回傳的店家：依關鍵字決定
-  const searchResults = {
-    '美甲': [['n1', 'n2'], ['n3']],      // 兩頁
-    '紋繡': [['t1', 'n1']],              // n1 跟美甲重複
-    '美容美體': [['h1', 'c1', 'g1', 'e1', 'd1', 'b1']]
-  };
-  const places = {
-    n1: { displayName: { text: '小花美甲' }, formattedAddress: '106台灣臺北市大安區復興南路一段1號', primaryType: 'nail_salon', phone: '02 2700 0001', web: 'https://n1.example.com' },
-    n2: { displayName: { text: 'Nail House' }, formattedAddress: '106台灣臺北市大安區忠孝東路四段2號', primaryType: 'nail_salon', phone: '' },
-    n3: { displayName: { text: '晶亮美甲' }, formattedAddress: '110台灣台北市信義區松仁路3號', primaryType: 'nail_salon', phone: '0912 345 678' },
-    t1: { displayName: { text: '韓式霧眉工作室' }, formattedAddress: '106台灣臺北市大安區和平東路4號', primaryType: 'beauty_salon', phone: '02 2700 0004' },
-    h1: { displayName: { text: '時尚美髮沙龍' }, formattedAddress: '106台灣臺北市大安區5號', primaryType: 'beauty_salon', phone: '02 2700 0005' },
-    c1: { displayName: { text: '已歇業美容' }, formattedAddress: '106台灣臺北市大安區6號', primaryType: 'beauty_salon', businessStatus: 'CLOSED_PERMANENTLY', phone: '' },
-    e1: { displayName: { text: '老客戶美容坊' }, formattedAddress: '106台灣臺北市大安區仁愛路7號', primaryType: 'beauty_salon', phone: '02 2700 0007' },
-    d1: { displayName: { text: '新開美容' }, formattedAddress: '106台灣臺北市大安區信義路8號', primaryType: 'beauty_salon', phone: '(02)2700-0008' },
-    b1: { displayName: { text: 'Barber Club' }, formattedAddress: '106台灣臺北市大安區9號', primaryType: 'barber_shop', phone: '' }
-    // g1：已從 Google 地圖移除 → 404
-  };
-  let fail = null;  // 設定後，下一次請求回傳這個錯誤碼
-  const resp = (code, obj) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(obj) });
-  const UrlFetchApp = {
-    fetchAll(reqs) {
-      return reqs.map((r) => {
-        if (fail) { const c = fail; fail = null; return resp(c, { error: { message: 'API key not valid' } }); }
-        if (r.url.includes(':searchText')) {
-          calls.search++;
-          assert.strictEqual(r.headers['X-Goog-FieldMask'], 'places.id,nextPageToken', '搜尋只能取 ID（免費）');
-          const body = JSON.parse(r.payload);
-          const kw = body.textQuery.split(' ')[0];
-          const pages = searchResults[kw] || [[]];
-          const page = body.pageToken ? Number(body.pageToken) : 0;
-          const out = { places: (pages[page] || []).map((id) => ({ id })) };
-          if (page + 1 < pages.length) out.nextPageToken = String(page + 1);
-          return resp(200, out);
-        }
-        const id = decodeURIComponent(r.url.split('/places/')[1].split('?')[0]);
-        const mask = r.headers['X-Goog-FieldMask'];
-        if (mask === 'nationalPhoneNumber,websiteUri') calls.ent++; else calls.pro++;
-        const p = places[id];
-        if (!p) return resp(404, { error: { message: 'not found' } });
-        if (mask === 'nationalPhoneNumber,websiteUri') return resp(200, Object.assign({}, p.phone ? { nationalPhoneNumber: p.phone } : {}, p.web ? { websiteUri: p.web } : {}));
-        assert.ok(!/Phone|website/.test(mask), '店名階段不可要求電話、網站欄位（會變成較貴的等級）');
-        return resp(200, Object.assign({ id, googleMapsUri: 'https://maps.google.com/?cid=' + id, businessStatus: 'OPERATIONAL' },
-          { displayName: p.displayName, formattedAddress: p.formattedAddress, primaryType: p.primaryType },
-          p.businessStatus ? { businessStatus: p.businessStatus } : {}));
-      });
-    }
-  };
-  return { UrlFetchApp, calls, failNext: (c) => { fail = c; } };
-}
-
-/* ───── 載入 Code.gs ───── */
-function load() {
-  const ss = new Spreadsheet();
-  const props = {};
-  const triggers = [];
-  const api = makeApi();
-  const ctx = {
-    console,
-    SpreadsheetApp: {
-      getActive: () => ss,
-      getUi: () => ({}),
-      newDataValidation: () => {
-        const v = { list: null, requireValueInList: (l) => { v.list = l; return v; }, setAllowInvalid: () => v, build: () => v };
-        return v;
-      }
-    },
-    PropertiesService: {
-      getScriptProperties: () => ({
-        getProperty: (k) => (k in props ? props[k] : null),
-        setProperty: (k, v) => { props[k] = String(v); },
-        deleteProperty: (k) => { delete props[k]; }
-      })
-    },
-    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-    ScriptApp: {
-      WeekDay: { MONDAY: 'MONDAY' },
-      getProjectTriggers: () => triggers.slice(),
-      deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
-      newTrigger: (fn) => {
-        const b = { timeBased: () => b, after: () => b, everyWeeks: () => b, onWeekDay: () => b, atHour: () => b,
-          inTimezone: () => b, create: () => { const t = { getHandlerFunction: () => fn }; triggers.push(t); return t; } };
-        return b;
-      }
-    },
-    Utilities: {
-      sleep: () => {},
-      formatDate: (d, tz, fmt) => (fmt === 'yyyy-MM' ? '2026-12' : '2026-12-18')
-    },
-    UrlFetchApp: api.UrlFetchApp
-  };
-  vm.createContext(ctx);
-  for (const f of ['Regions.gs', 'Code.gs']) vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f });
-  return { ctx, ss, props, triggers, api };
-}
-
-function runToEnd(ctx) {
-  let s;
-  for (let i = 0; i < 20; i++) { s = ctx.runChunk(); if (!s.running) return s; }
-  throw new Error('沒有結束');
-}
-
-// 把「蒐集名單」轉成 [{標題: 值}]，不依賴欄位順序
-const out = (ss) => {
-  const [h, ...rows] = ss.getSheetByName('蒐集名單').data;
-  return rows.filter((r) => r.length).map((r) => Object.fromEntries(h.map((k, i) => [k, r[i] === undefined ? '' : r[i]])));
-};
-const OPTS = { industries: ['美甲', '紋繡', '美容美體'], counties: ['臺北市'], level: 'county', compareSheets: ['我的名單'], phones: true };
+const { load, runToEnd, out, OPTS } = require('./gas_mock.js');
 
 /* ───── 測試 ───── */
 
@@ -355,4 +175,82 @@ test('舊版名單會自動補欄位；使用者調整欄位順序也能寫對',
   assert.strictEqual(n1['地址'], '臺北市大安區復興南路一段1號');
   assert.strictEqual(n1['負責業務'], '');
   assert.strictEqual(n1['網站'], 'https://n1.example.com');
+});
+
+test('網頁版：篩選、標記追蹤、編輯、手動新增（查重複）、匯出', () => {
+  const { ctx, ss } = load();
+  ctx.setupSheets();
+  ctx.saveApiKey('KEY');
+  ctx.startJob(Object.assign({}, OPTS, { compareSheets: [] }));
+  runToEnd(ctx);
+  const J = (x) => JSON.parse(JSON.stringify(x));
+
+  const d = J(ctx.getDashboard());
+  assert.strictEqual(d.stats.total, 6);
+  assert.strictEqual(d.stats.today, 6);
+  assert.strictEqual(d.stats.counties, 1);
+  assert.ok(d.sources.includes('104人力銀行'));
+  assert.ok(d.industryNames.includes('美甲'));
+
+  let r = J(ctx.queryList({ industries: ['美甲'] }));
+  assert.strictEqual(r.total, 3);
+  r = J(ctx.queryList({ hasPhone: true }));
+  assert.ok(r.rows.every((o) => o['電話'] && o['電話'] !== '（無電話）'));
+  assert.strictEqual(r.total, 5);  // Nail House 無電話
+  r = J(ctx.queryList({ keyword: '台北 松仁' }));  // 台/臺 都能搜
+  assert.deepStrictEqual(r.rows.map((o) => o['店名']), ['晶亮美甲']);
+  r = J(ctx.queryList({ hasWebsite: true }));
+  assert.deepStrictEqual(r.rows.map((o) => o['店名']), ['小花美甲']);
+  r = J(ctx.queryList({ pageSize: 10, sort: 'name' }));
+  assert.strictEqual(r.pages, 1);
+
+  // 標記追蹤
+  const all = J(ctx.queryList({})).rows;
+  const target = all.find((o) => o['店名'] === '小花美甲');
+  let m = J(ctx.markStatus([{ row: target._row, name: '小花美甲' }, { row: target._row, name: '名字不符' }], '有興趣'));
+  assert.deepStrictEqual(m, { updated: 1, skipped: 1 });
+  assert.strictEqual(J(ctx.queryList({ statuses: ['有興趣'] })).total, 1);
+  assert.throws(() => ctx.markStatus([], '亂寫'), /不認得/);
+
+  // 編輯 mail
+  const saved = J(ctx.saveRecord(target._row, '小花美甲', { mail: 'hi@n1.example.com', place_id: 'hack' }));
+  assert.strictEqual(saved['mail'], 'hi@n1.example.com');
+  assert.strictEqual(saved['place_id'], 'n1', 'place_id 不可編輯');
+  assert.strictEqual(J(ctx.queryList({ hasEmail: true })).total, 1);
+  assert.throws(() => ctx.saveRecord(target._row, '別家', { mail: 'x' }), /位置已變動/);
+
+  // 手動新增：電話重複會提醒
+  let a = J(ctx.addRecord({ '店名': '某某美甲', '電話': '(02)2700-0001', '資料來源': '104人力銀行' }));
+  assert.match(a.duplicate, /電話/);
+  a = J(ctx.addRecord({ '店名': '新店', '電話': '0988-000-111', '地址': '高雄市苓雅區四維三路2號', '資料來源': 'GOMAJI', '行業': '美甲' }));
+  assert.ok(a.added);
+  const added = J(ctx.queryList({ sources: ['GOMAJI'] })).rows[0];
+  assert.strictEqual(added['縣市'], '高雄市');
+  assert.strictEqual(added['區域'], '苓雅區');
+  assert.strictEqual(added['聯絡狀態'], '未聯絡');
+  assert.strictEqual(added['place_id'], '');
+  assert.throws(() => ctx.addRecord({ '店名': '只有店名' }), /至少填一個/);
+
+  // 匯出
+  let e = J(ctx.exportList({ counties: ['高雄市'] }));
+  assert.strictEqual(e.rows.length, 1);
+  assert.strictEqual(e.headers[0], '店名');
+  e = J(ctx.exportList({}, [{ row: target._row, name: '小花美甲' }]));
+  assert.strictEqual(e.rows.length, 1);
+  assert.strictEqual(e.rows[0][e.headers.indexOf('mail')], 'hi@n1.example.com');
+
+  // 手動新增的店家不會被「查電話」階段處理（沒有 place_id）
+  ctx.startJob({ skipSearch: true, phones: true });
+  const s2 = runToEnd(ctx);
+  assert.strictEqual(s2.job.state, 'done');
+});
+
+test('網頁版沒有「目前開啟的試算表」時，用記住的 ID 找名單', () => {
+  const { ctx } = load();
+  ctx.__noActive = true;
+  assert.throws(() => ctx.getDashboard(), /先打開名單所在的 Google 試算表/);
+  ctx.__noActive = false;
+  ctx.setupSheets();  // 從試算表開啟一次，記住 ID
+  ctx.__noActive = true;
+  assert.strictEqual(JSON.parse(JSON.stringify(ctx.getDashboard())).stats.total, 0);
 });

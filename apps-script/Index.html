@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<title>美業名單智慧搜集系統</title>
+<style>
+  :root {
+    --brand: #1d4ed8; --brand-2: #2563eb; --brand-soft: #eff4ff; --ink: #0f172a; --ink-2: #334155; --muted: #64748b;
+    --line: #e2e8f0; --bg: #f5f7fb; --card: #fff; --ok: #15803d; --ok-soft: #dcfce7; --warn: #b45309; --warn-soft: #fef3c7;
+    --err: #b91c1c; --err-soft: #fee2e2; --radius: 14px; --shadow: 0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body { font: 14px/1.55 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+  a { color: var(--brand); text-decoration: none; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+
+  /* 頂部導覽 */
+  header.top { background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
+  header .wrap { display: flex; align-items: center; gap: 28px; height: 62px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; white-space: nowrap; }
+  .logo-mark { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #2563eb, #7c3aed); display: grid; place-items: center; color: #fff; font-size: 16px; }
+  nav { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
+  nav a { padding: 8px 14px; border-radius: 9px; color: var(--ink-2); white-space: nowrap; font-weight: 500; }
+  nav a:hover { background: var(--bg); }
+  nav a.active { background: var(--brand-soft); color: var(--brand); font-weight: 700; }
+  .quota-pill { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .quota-pill b { color: var(--ink); }
+
+  /* 主視覺搜尋區 */
+  .hero { background: radial-gradient(1200px 300px at 20% -50%, #dbe6ff 0, transparent 70%), linear-gradient(180deg, #f0f5ff, var(--bg)); padding: 34px 0 8px; }
+  .hero h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: .5px; }
+  .hero p.sub { margin: 0 0 20px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .searchbox { padding: 18px; }
+  .sgrid { display: grid; grid-template-columns: 1fr 1fr 1.1fr 2fr auto; gap: 12px; align-items: end; }
+  .sgrid .chips { flex-wrap: nowrap; }
+  .sgrid .chip { padding: 6px 10px; }
+  .field label.lbl { display: block; font-size: 12px; font-weight: 700; color: var(--ink-2); margin-bottom: 6px; }
+  .control { width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: #fff; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; text-align: left; }
+  .control:focus, input.control:focus { outline: 2px solid #bfd3ff; border-color: var(--brand-2); }
+  input.control { cursor: text; }
+  .control .val { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .control .caret { color: var(--muted); font-size: 11px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 42px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; background: #fff; cursor: pointer; user-select: none; font-size: 13px; }
+  .chip input { display: none; }
+  .chip.on, .chip:has(input:checked) { background: var(--brand-soft); border-color: #bfd3ff; color: var(--brand); font-weight: 600; }
+  .btn { height: 42px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn:hover { border-color: #cbd5e1; background: #f8fafc; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.primary:hover { background: #1e40af; }
+  .btn.big { height: 46px; padding: 0 26px; font-size: 15px; }
+  .btn.sm { height: 32px; padding: 0 10px; font-size: 13px; border-radius: 8px; }
+  .btn.danger { color: var(--err); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .linkbtn { background: none; border: 0; color: var(--brand); cursor: pointer; padding: 0; font-weight: 600; }
+
+  .adv { border-top: 1px dashed var(--line); margin-top: 14px; padding-top: 14px; display: none; grid-template-columns: 1.4fr 1.6fr 1fr 1fr; gap: 12px; }
+  .adv.open { display: grid; }
+  .hot { margin-top: 14px; display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; }
+  .hot .grp { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .hot .grp > span { color: var(--muted); font-weight: 600; margin-right: 2px; }
+  .tag { padding: 3px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line); cursor: pointer; }
+  .tag:hover { border-color: var(--brand-2); color: var(--brand); }
+
+  /* 多選下拉 */
+  .ms { position: relative; }
+  .ms-panel { display: none; position: absolute; top: 46px; left: 0; z-index: 20; width: 340px; max-height: 380px; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(15,23,42,.16); padding: 10px 12px; }
+  .ms.open .ms-panel { display: block; }
+  .ms-panel .row-actions { display: flex; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+  .ms-panel .g { font-size: 12px; color: var(--muted); font-weight: 700; margin: 8px 0 2px; }
+  .ms-panel .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+  .ms-panel label { display: flex; gap: 6px; align-items: center; padding: 3px 2px; cursor: pointer; border-radius: 6px; }
+  .ms-panel label:hover { background: var(--bg); }
+
+  /* 統計卡 */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 18px 0; }
+  .stat { padding: 16px 18px; display: flex; gap: 14px; align-items: center; }
+  .stat .ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; }
+  .stat .n { font-size: 26px; font-weight: 800; line-height: 1.1; }
+  .stat .t { color: var(--muted); font-size: 13px; }
+
+  /* 結果表格 */
+  .results { margin-bottom: 30px; }
+  .rbar { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .rbar h3 { margin: 0; font-size: 16px; }
+  .rbar .count { color: var(--muted); }
+  .rbar .sp { flex: 1; }
+  .dd { position: relative; }
+  .dd-menu { display: none; position: absolute; right: 0; top: 46px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(15,23,42,.16); min-width: 200px; z-index: 25; padding: 6px; }
+  .dd.open .dd-menu { display: block; }
+  .dd-menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 7px; cursor: pointer; }
+  .dd-menu button:hover { background: var(--bg); }
+  .dd-menu .sep { border-top: 1px solid var(--line); margin: 4px 0; }
+  .tscroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 11px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 700; background: #f8fafc; white-space: nowrap; }
+  tr:hover td { background: #fafcff; }
+  td.name b { display: block; font-size: 14px; }
+  td .sub { color: var(--muted); font-size: 12px; }
+  td.nowrap { white-space: nowrap; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: #f1f5f9; color: var(--ink-2); white-space: nowrap; }
+  .badge.src { background: #f5f3ff; color: #6d28d9; }
+  .st { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .st-未聯絡 { background: #f1f5f9; color: #475569; } .st-已聯絡 { background: #e0f2fe; color: #0369a1; }
+  .st-有興趣 { background: var(--warn-soft); color: var(--warn); } .st-已報價 { background: #ede9fe; color: #6d28d9; }
+  .st-已成交 { background: var(--ok-soft); color: var(--ok); } .st-不需要 { background: var(--err-soft); color: var(--err); }
+  .web a { display: block; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { padding: 50px 20px; text-align: center; color: var(--muted); }
+  .pager { display: flex; align-items: center; gap: 6px; padding: 12px 16px; justify-content: flex-end; flex-wrap: wrap; }
+  .pager button { min-width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .pager button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .pager select { height: 34px; border-radius: 8px; border: 1px solid var(--line); padding: 0 6px; }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--brand); }
+
+  /* 其他頁面 */
+  .page { display: none; }
+  .page.on { display: block; }
+  .ph { padding: 28px 0 14px; }
+  .ph h2 { margin: 0 0 4px; font-size: 24px; }
+  .ph p { margin: 0; color: var(--muted); }
+  .cols { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; align-items: start; margin-bottom: 30px; }
+  .panel { padding: 18px; margin-bottom: 16px; }
+  .panel h3 { margin: 0 0 10px; font-size: 16px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .panel h3 small { font-weight: 400; font-size: 13px; }
+  .note { color: var(--muted); font-size: 13px; }
+  .cgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; }
+  .cgrid label, .radio label, .vlist label { display: flex; gap: 6px; align-items: center; cursor: pointer; padding: 3px 0; }
+  .region-g { margin-top: 8px; }
+  .region-g .gt { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .bar { height: 8px; background: #eef2f7; border-radius: 99px; overflow: hidden; margin: 4px 0 10px; }
+  .bar > div { height: 100%; background: var(--brand-2); border-radius: 99px; transition: width .4s; }
+  .bar.full > div { background: var(--warn); }
+  .state { font-weight: 800; }
+  .state.done { color: var(--ok); } .state.error { color: var(--err); } .state.stopped { color: var(--warn); }
+  .state.searching, .state.details, .state.phones { color: var(--brand); }
+  #cStatus { white-space: pre-wrap; color: var(--ink-2); font-size: 13px; }
+  .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  input.inp, select.inp, textarea.inp { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; background: #fff; }
+  textarea.inp { min-height: 70px; resize: vertical; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 8px 12px; align-items: center; }
+  .kv > span { color: var(--muted); font-size: 13px; }
+  .help h3 { margin-top: 0; }
+  .help ol, .help ul { padding-left: 20px; margin: 6px 0; }
+  .help li { margin: 4px 0; }
+  .ftable td, .ftable th { padding: 8px 10px; font-size: 13px; }
+  .yes { color: var(--ok); font-weight: 700; } .no { color: var(--err); font-weight: 700; } .mid { color: var(--warn); font-weight: 700; }
+
+  /* 視窗與提示 */
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 50; align-items: center; justify-content: center; padding: 20px; }
+  .modal-bg.on { display: flex; }
+  .modal { width: min(620px, 100%); max-height: 90vh; overflow: auto; padding: 22px; }
+  .modal h3 { margin: 0 0 14px; font-size: 18px; }
+  .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 10px; z-index: 60; display: none; max-width: 90vw; }
+  .toast.on { display: block; }
+  .toast.err { background: var(--err); }
+  .loading { opacity: .55; pointer-events: none; }
+  .alert { padding: 12px 14px; border-radius: 10px; background: var(--warn-soft); color: #7c2d12; margin-bottom: 14px; display: none; }
+  .alert.on { display: block; }
+
+  @media (max-width: 980px) {
+    .sgrid { grid-template-columns: 1fr 1fr; }
+    .sgrid .chips { flex-wrap: wrap; }
+    .sgrid .go { grid-column: 1 / -1; }
+    .adv { grid-template-columns: 1fr 1fr; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .cols { grid-template-columns: 1fr; }
+    .cgrid { grid-template-columns: repeat(3, 1fr); }
+    .quota-pill { display: none; }
+  }
+  @media (max-width: 560px) {
+    .sgrid, .adv { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 23px; }
+    .cgrid { grid-template-columns: 1fr 1fr; }
+    .ms-panel { width: 92vw; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="logo"><div class="logo-mark">✦</div>美業名單通</div>
+    <nav id="nav">
+      <a href="#search" data-page="search">名單搜尋</a>
+      <a href="#filter" data-page="search" data-adv="1">精準篩選</a>
+      <a href="#collect" data-page="collect">數據採集</a>
+      <a href="#export" data-page="export">匯出管理</a>
+      <a href="#help" data-page="help">使用教學</a>
+    </nav>
+    <div class="quota-pill" id="quotaPill"></div>
+  </div>
+</header>
+
+<!-- ═════════ 名單搜尋 ═════════ -->
+<section class="page" id="page-search">
+  <div class="hero">
+    <div class="wrap">
+      <h1>全台美業商機名單智慧搜集系統</h1>
+      <p class="sub">美容美體・美甲・紋繡・醫美・SPA・健身房・美顏・瘦身減肥｜資料來自 Google 地圖，自動去除重複，名單存在你的 Google 試算表</p>
+      <div class="card searchbox">
+        <div class="sgrid">
+          <div class="field">
+            <label class="lbl">台灣縣市</label>
+            <div class="ms" id="msCounty"></div>
+          </div>
+          <div class="field">
+            <label class="lbl">行業類別</label>
+            <div class="ms" id="msIndustry"></div>
+          </div>
+          <div class="field">
+            <label class="lbl">關鍵字搜尋</label>
+            <input class="control" id="fKeyword" placeholder="店名、地址、電話、備註…" onkeydown="if(event.key==='Enter')search(1)">
+          </div>
+          <div class="field">
+            <label class="lbl">聯絡資料篩選</label>
+            <div class="chips">
+              <label class="chip"><input type="checkbox" id="fPhone">📞 有電話</label>
+              <label class="chip"><input type="checkbox" id="fEmail">✉️ 有Email</label>
+              <label class="chip"><input type="checkbox" id="fAddr">📍 有地址</label>
+              <label class="chip"><input type="checkbox" id="fWeb">🌐 有網站</label>
+            </div>
+          </div>
+          <div class="field go">
+            <button class="btn primary big" onclick="search(1)" style="width:100%">🔍 搜尋名單</button>
+          </div>
+        </div>
+
+        <div class="adv" id="adv">
+          <div class="field">
+            <label class="lbl">聯絡狀態</label>
+            <div class="chips" id="fStatuses"></div>
+          </div>
+          <div class="field">
+            <label class="lbl">資料來源</label>
+            <div class="ms" id="msSource"></div>
+          </div>
+          <div class="field">
+            <label class="lbl">蒐集日期</label>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="date" class="control" id="fFrom" style="padding:0 6px"> <span class="note">～</span>
+              <input type="date" class="control" id="fTo" style="padding:0 6px">
+            </div>
+          </div>
+          <div class="field">
+            <label class="lbl">排序</label>
+            <select class="control" id="fSort" onchange="search(1)">
+              <option value="date_desc">最新蒐集在前</option>
+              <option value="date_asc">最早蒐集在前</option>
+              <option value="region">依縣市區域</option>
+              <option value="name">依店名</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="hot">
+          <div class="grp"><span>熱門縣市</span><span id="hotCounties" style="display:contents"></span></div>
+          <div class="grp"><span>熱門行業</span><span id="hotIndustries" style="display:contents"></span></div>
+          <div class="grp" style="margin-left:auto">
+            <button class="linkbtn" onclick="toggleAdv()" id="advBtn">＋ 精準篩選</button>
+            <button class="linkbtn" onclick="resetFilters()" style="color:var(--muted)">清除條件</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="stats">
+      <div class="card stat"><div class="ico" style="background:#eff4ff">📇</div><div><div class="n" id="sTotal">–</div><div class="t">總名單數</div></div></div>
+      <div class="card stat"><div class="ico" style="background:#ecfdf5">✨</div><div><div class="n" id="sToday">–</div><div class="t">今日新增</div></div></div>
+      <div class="card stat"><div class="ico" style="background:#fff7ed">🗺️</div><div><div class="n" id="sCounties">–</div><div class="t">覆蓋縣市數</div></div></div>
+      <div class="card stat"><div class="ico" style="background:#f5f3ff">💅</div><div><div class="n" id="sIndustries">–</div><div class="t">覆蓋行業數</div></div></div>
+    </div>
+
+    <div class="card results" id="results">
+      <div class="rbar">
+        <h3>搜尋結果</h3>
+        <span class="count" id="rCount"></span>
+        <span class="count" id="selInfo"></span>
+        <span class="sp"></span>
+        <div class="dd" id="ddExport">
+          <button class="btn" onclick="toggleDd('ddExport')">⬇️ 批次匯出 Excel/CSV ▾</button>
+          <div class="dd-menu">
+            <button onclick="quickExport('xlsx','selected')">勾選的店家 → Excel</button>
+            <button onclick="quickExport('csv','selected')">勾選的店家 → CSV</button>
+            <div class="sep"></div>
+            <button onclick="quickExport('xlsx','filtered')">全部搜尋結果 → Excel</button>
+            <button onclick="quickExport('csv','filtered')">全部搜尋結果 → CSV</button>
+            <div class="sep"></div>
+            <button onclick="go('export')">更多匯出選項…</button>
+          </div>
+        </div>
+        <button class="btn" onclick="go('collect', 'schedule')">⏱️ 自動排程採集</button>
+        <div class="dd" id="ddMark">
+          <button class="btn" onclick="toggleDd('ddMark')">🏷️ 標記追蹤 ▾</button>
+          <div class="dd-menu" id="markMenu"></div>
+        </div>
+        <button class="btn primary" onclick="openAdd()">＋ 手動新增</button>
+      </div>
+      <div class="tscroll">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px"><input type="checkbox" id="chkAll" onchange="checkPage(this.checked)"></th>
+              <th>店名／資料來源</th>
+              <th>縣市區域</th>
+              <th>行業類別</th>
+              <th>電話</th>
+              <th>官網／Email</th>
+              <th>聯絡狀態</th>
+              <th>蒐集日期</th>
+              <th style="width:120px">操作</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"><tr><td colspan="9" class="empty">載入中…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="pager" id="pager"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 數據採集 ═════════ -->
+<section class="page" id="page-collect">
+  <div class="wrap">
+    <div class="ph"><h2>數據採集</h2><p>從 Google 地圖蒐集新店家，自動排除美髮業、歇業與重複的店家。搜尋本身不收費，店名與電話使用每月免費額度。</p></div>
+    <div class="alert" id="keyAlert">尚未設定 Google Maps API 金鑰，請先在右側「API 金鑰」貼上金鑰。申請方式見「使用教學」。</div>
+    <div class="cols">
+      <div>
+        <div class="card panel">
+          <h3>行業 <small><button class="linkbtn" onclick="cAll('cInd',true)">全選</button>　<button class="linkbtn" onclick="cAll('cInd',false)">全不選</button></small></h3>
+          <div class="cgrid" id="cIndustries"></div>
+          <div class="note" style="margin-top:6px">美髮業會自動排除。要改搜尋關鍵字或新增行業，請編輯試算表的「行業關鍵字」工作表。</div>
+        </div>
+        <div class="card panel">
+          <h3>地區 <small><button class="linkbtn" onclick="cAll('cCty',true)">全台灣</button>　<button class="linkbtn" onclick="cAll('cCty',false)">全不選</button></small></h3>
+          <div id="cRegions"></div>
+          <div class="radio" style="margin-top:10px">
+            <label><input type="radio" name="cLevel" value="district" checked onchange="cEstimate()"> 依鄉鎮市區搜尋（最完整，建議）</label>
+            <label><input type="radio" name="cLevel" value="county" onchange="cEstimate()"> 依縣市搜尋（較快，但每縣市每個關鍵字最多 60 家）</label>
+          </div>
+        </div>
+        <div class="card panel">
+          <h3>比對既有名單</h3>
+          <div class="note">勾選試算表中你原本的名單工作表，店名＋地址或電話相同的店家不會重複加入。「蒐集名單」本身一定會比對。</div>
+          <div class="vlist" id="cSheets" style="margin-top:6px"></div>
+          <label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="cPhones" checked> 查詢電話與網站（每月免費額度較少）</label>
+        </div>
+      </div>
+      <div>
+        <div class="card panel">
+          <h3>開始採集</h3>
+          <div class="note" id="cEstimate"></div>
+          <div class="btnrow">
+            <button class="btn primary big" id="cStart" onclick="cStart(false)">▶ 開始採集</button>
+            <button class="btn" id="cFill" onclick="cStart(true)" title="不重新搜尋，只補還沒查到的店名、地址、電話">只補資料</button>
+            <button class="btn" id="cResume" onclick="cResume()" style="display:none">繼續</button>
+            <button class="btn danger" id="cStop" onclick="cStop()" style="display:none">停止</button>
+          </div>
+        </div>
+        <div class="card panel">
+          <h3>進度 <small class="state" id="cState">—</small></h3>
+          <div class="bar" id="cBarWrap" style="display:none"><div id="cBar" style="width:0"></div></div>
+          <div id="cStatus"></div>
+        </div>
+        <div class="card panel">
+          <h3>本月免費額度 <small class="note" id="cMonth"></small></h3>
+          <div>店名／地址：<b id="uPro"></b></div>
+          <div class="bar" id="bProW"><div id="bPro"></div></div>
+          <div>電話與網站：<b id="uEnt"></b></div>
+          <div class="bar" id="bEntW"><div id="bEnt"></div></div>
+          <div class="note">達到上限會自動停下，剩下的下個月再補，不會產生費用。</div>
+        </div>
+        <div class="card panel" id="schedulePanel">
+          <h3>自動排程採集</h3>
+          <select class="inp" id="cSchedule">
+            <option value="0">不自動執行</option>
+            <option value="1">每週一早上 9 點</option>
+            <option value="2">每兩週的週一早上 9 點</option>
+          </select>
+          <div class="btnrow"><button class="btn" onclick="cSaveSchedule()">用左邊勾選的條件儲存排程</button></div>
+          <div class="note" id="cScheduleInfo" style="margin-top:6px"></div>
+        </div>
+        <div class="card panel">
+          <h3>API 金鑰與上限</h3>
+          <div class="kv">
+            <span>API 金鑰</span>
+            <div style="display:flex;gap:6px"><input class="inp" id="cKey" type="password" placeholder="貼上新的金鑰"><button class="btn" onclick="cSaveKey()">儲存</button></div>
+            <span>店名／地址上限</span><input class="inp" id="cLimPro" type="number" min="0">
+            <span>電話上限</span><input class="inp" id="cLimEnt" type="number" min="0">
+          </div>
+          <div class="note" style="margin-top:6px">Google 每月免費：店名／地址 5,000 次、電話 1,000 次。調高超過免費額度會產生費用，請先確認。</div>
+          <div class="btnrow"><button class="btn" onclick="cSaveLimits()">儲存上限</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 匯出管理 ═════════ -->
+<section class="page" id="page-export">
+  <div class="wrap">
+    <div class="ph"><h2>匯出管理</h2><p>把名單下載成 Excel 或 CSV，帶去拜訪、匯入 CRM 或分給業務。</p></div>
+    <div class="cols">
+      <div class="card panel">
+        <h3>匯出設定</h3>
+        <div class="kv">
+          <span>範圍</span>
+          <div class="radio">
+            <label><input type="radio" name="eScope" value="filtered" checked> 目前搜尋條件的全部結果（<b id="eFilteredN">0</b> 筆）</label>
+            <label><input type="radio" name="eScope" value="selected"> 勾選的店家（<b id="eSelectedN">0</b> 筆）</label>
+            <label><input type="radio" name="eScope" value="all"> 整份名單</label>
+          </div>
+          <span>格式</span>
+          <div class="radio">
+            <label><input type="radio" name="eFmt" value="xlsx" checked> Excel（.xlsx）</label>
+            <label><input type="radio" name="eFmt" value="csv"> CSV（Excel 可直接開啟，不會亂碼）</label>
+          </div>
+          <span>欄位</span>
+          <div class="cgrid" id="eCols" style="grid-template-columns:repeat(3,1fr)"></div>
+        </div>
+        <div class="btnrow"><button class="btn primary big" onclick="doExport()">⬇️ 下載</button></div>
+      </div>
+      <div class="card panel">
+        <h3>小提醒</h3>
+        <ul class="note" style="padding-left:18px;margin:0">
+          <li>名單本身就在你的 Google 試算表，也可以直接在試算表「檔案 → 下載」。</li>
+          <li>想只匯出某些縣市或行業，先到「名單搜尋」設好條件再回來。</li>
+          <li>匯出檔含個人或店家聯絡資料，請妥善保管，僅供業務開發使用。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 使用教學 ═════════ -->
+<section class="page" id="page-help">
+  <div class="wrap help">
+    <div class="ph"><h2>使用教學</h2><p>三個步驟開始使用，之後每 1～2 週自動更新名單。</p></div>
+    <div class="cols">
+      <div>
+        <div class="card panel">
+          <h3>① 第一次採集</h3>
+          <ol>
+            <li>到「數據採集」，勾選行業（預設全選 8 類）和地區（可按「全台灣」）。</li>
+            <li>按「開始採集」。全台灣大約 15～30 分鐘，會自動分段接續，可以關掉網頁。</li>
+            <li>第一次店家很多，電話每月最多補約 900 家；店名、地址會先出現，電話之後自動補上。</li>
+          </ol>
+        </div>
+        <div class="card panel">
+          <h3>② 找名單、做追蹤</h3>
+          <ol>
+            <li>在「名單搜尋」選縣市、行業，勾選「有電話」，按「搜尋名單」。</li>
+            <li>打完電話後勾選店家 →「標記追蹤」→ 選「已聯絡」「有興趣」等狀態。</li>
+            <li>點「詳細」可以補上 Email、改備註。從 104、GOMAJI、IG 找到的店家，用「手動新增」加入，並選資料來源。</li>
+          </ol>
+        </div>
+        <div class="card panel">
+          <h3>③ 定期更新</h3>
+          <ol>
+            <li>「數據採集」→「自動排程採集」選每週或每兩週，按「儲存排程」。</li>
+            <li>之後只會加入新開的店，已在名單上的不會重複下載，也不會重複花額度。</li>
+            <li>想看這次新增了哪些店：「精準篩選」把蒐集日期設成今天。</li>
+          </ol>
+        </div>
+      </div>
+      <div>
+        <div class="card panel">
+          <h3>可以取得哪些資料？</h3>
+          <table class="ftable">
+            <tr><th>欄位</th><th>可否取得</th><th>說明</th></tr>
+            <tr><td>店名、地址</td><td class="yes">✓ 自動</td><td>Google 地圖</td></tr>
+            <tr><td>電話</td><td class="yes">✓ 自動</td><td>Google 地圖（有登記的才有）</td></tr>
+            <tr><td>官網／粉專</td><td class="yes">✓ 自動</td><td>Google 地圖登記的網址</td></tr>
+            <tr><td>縣市、區域、行業</td><td class="yes">✓ 自動</td><td>由地址與搜尋類別判斷</td></tr>
+            <tr><td>Email</td><td class="mid">△ 手動</td><td>Google 地圖不提供；可從官網、粉專查到後填入</td></tr>
+            <tr><td>統一編號</td><td class="no">✗</td><td>Google 地圖沒有；許多美業工作室未辦登記，或登記名稱與招牌不同，難以自動對應</td></tr>
+            <tr><td>負責人</td><td class="no">✗</td><td>同上；商工登記資料有，但對應準確度有限</td></tr>
+          </table>
+        </div>
+        <div class="card panel">
+          <h3>費用說明</h3>
+          <ul>
+            <li>搜尋店家：<b>免費</b>，不限次數。</li>
+            <li>店名／地址：每月免費 5,000 次（系統預設上限 4,500）。</li>
+            <li>電話／網站：每月免費 1,000 次（系統預設上限 900）。</li>
+            <li>到上限自動停下，下個月繼續，正常使用<b>不會收費</b>。Google 規定要綁信用卡，建議設定預算通知。</li>
+          </ul>
+        </div>
+        <div class="card panel">
+          <h3>其他名單來源</h3>
+          <ul>
+            <li><b>104、1111 人力銀行</b>：條款禁止自動擷取。可手動搜尋「美甲師、美容師」職缺，正在徵人的店是好對象。</li>
+            <li><b>GOMAJI 等團購</b>：不自動抓取，可手動瀏覽美容紓壓分類。</li>
+            <li><b>Facebook、IG、Threads</b>：Meta 禁止自動蒐集，只能手動。</li>
+            <li>手動找到的店家用「手動新增」加入，系統一樣會檢查重複。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 詳細資料 -->
+<div class="modal-bg" id="mDetail" onclick="if(event.target===this)closeModal('mDetail')">
+  <div class="card modal">
+    <h3 id="dTitle">店家詳細資料</h3>
+    <div class="kv" id="dBody"></div>
+    <div class="actions">
+      <a class="btn" id="dMap" target="_blank" rel="noopener">在 Google 地圖開啟</a>
+      <button class="btn" onclick="exportOne()">匯出這筆</button>
+      <button class="btn" onclick="closeModal('mDetail')">取消</button>
+      <button class="btn primary" onclick="saveDetail()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 手動新增 -->
+<div class="modal-bg" id="mAdd" onclick="if(event.target===this)closeModal('mAdd')">
+  <div class="card modal">
+    <h3>手動新增店家</h3>
+    <div class="note" style="margin-bottom:10px">適合加入從 104、GOMAJI、IG 等管道找到的店家。系統會先檢查是否已在名單中。</div>
+    <div class="kv" id="aBody"></div>
+    <div class="actions">
+      <button class="btn" onclick="closeModal('mAdd')">取消</button>
+      <button class="btn primary" onclick="saveAdd(false)">新增</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+  /* ───── 共用 ───── */
+  var D = null;                 // getDashboard 的資料
+  var Q = { page: 1, pageSize: 20 };
+  var LAST = null;              // 最近一次查詢結果
+  var SEL = {};                 // 勾選：row → 店名
+  var DETAIL = null;
+  var poll = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+  var safeUrl = function (u) { u = String(u || '').trim(); return /^https?:\/\//i.test(u) ? u : ''; };
+
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+  function toast(msg, isErr) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.className = 'toast on' + (isErr ? ' err' : '');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(function () { t.className = 'toast'; }, isErr ? 6000 : 2600);
+  }
+  function err(e) { toast((e && e.message) || String(e), true); }
+  function closeModal(id) { $(id).classList.remove('on'); }
+  function toggleDd(id) {
+    var el = $(id), open = !el.classList.contains('open');
+    document.querySelectorAll('.dd.open, .ms.open').forEach(function (x) { x.classList.remove('open'); });
+    if (open) el.classList.add('open');
+  }
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.dd, .ms')) document.querySelectorAll('.dd.open, .ms.open').forEach(function (x) { x.classList.remove('open'); });
+  });
+
+  /* ───── 頁面切換 ───── */
+  function go(page, anchor) {
+    location.hash = page === 'search' && anchor === 'adv' ? 'filter' : page;
+    if (anchor === 'schedule') setTimeout(function () { $('schedulePanel').scrollIntoView({ behavior: 'smooth' }); }, 50);
+  }
+  function route() {
+    var h = (location.hash || '#search').slice(1);
+    var page = { search: 'search', filter: 'search', collect: 'collect', export: 'export', help: 'help' }[h] || 'search';
+    document.querySelectorAll('.page').forEach(function (p) { p.classList.toggle('on', p.id === 'page-' + page); });
+    document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + h); });
+    if (h === 'filter') { setAdv(true); setTimeout(function () { $('adv').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50); }
+    if (page === 'export') renderExportPage();
+    if (page === 'collect' && D) refreshStatus();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route);
+
+  /* ───── 多選下拉 ───── */
+  function MultiSelect(el, opts) {
+    // opts: { items: [{value, label, group}], allLabel, emptyLabel, onChange }
+    var self = this;
+    this.el = el; this.opts = opts; this.sel = {};
+    var groups = {};
+    opts.items.forEach(function (it) { (groups[it.group || ''] = groups[it.group || ''] || []).push(it); });
+    el.innerHTML = '<button type="button" class="control"><span class="val"></span><span class="caret">▼</span></button>' +
+      '<div class="ms-panel"><div class="row-actions"><button type="button" class="linkbtn" data-a="all">' + esc(opts.allLabel || '全選') +
+      '</button><button type="button" class="linkbtn" data-a="none" style="color:var(--muted)">清除</button></div>' +
+      Object.keys(groups).map(function (g) {
+        return (g ? '<div class="g">' + esc(g) + '</div>' : '') + '<div class="opts">' + groups[g].map(function (it) {
+          return '<label><input type="checkbox" value="' + esc(it.value) + '"> ' + esc(it.label || it.value) + '</label>';
+        }).join('') + '</div>';
+      }).join('') + '</div>';
+    el.querySelector('.control').onclick = function () {
+      var open = !el.classList.contains('open');
+      document.querySelectorAll('.dd.open, .ms.open').forEach(function (x) { x.classList.remove('open'); });
+      if (open) el.classList.add('open');
+    };
+    el.querySelectorAll('.ms-panel input').forEach(function (c) {
+      c.onchange = function () { self.sync(); };
+    });
+    el.querySelector('[data-a=all]').onclick = function () { self.set(opts.items.map(function (i) { return i.value; })); };
+    el.querySelector('[data-a=none]').onclick = function () { self.set([]); };
+    this.sync();
+  }
+  MultiSelect.prototype.values = function () {
+    return Array.prototype.filter.call(this.el.querySelectorAll('.ms-panel input'), function (c) { return c.checked; })
+      .map(function (c) { return c.value; });
+  };
+  MultiSelect.prototype.set = function (vals) {
+    this.el.querySelectorAll('.ms-panel input').forEach(function (c) { c.checked = vals.indexOf(c.value) >= 0; });
+    this.sync();
+  };
+  MultiSelect.prototype.sync = function () {
+    var v = this.values(), n = this.opts.items.length;
+    var text = !v.length || v.length === n ? (this.opts.emptyLabel || '全部') : v.length <= 2 ? v.join('、') : v.slice(0, 2).join('、') + ' 等 ' + v.length + ' 項';
+    this.el.querySelector('.val').textContent = text;
+    if (this.opts.onChange) this.opts.onChange(v);
+  };
+  var msCounty, msIndustry, msSource;
+
+  /* ───── 初始化 ───── */
+  function init() {
+    call('getDashboard').then(function (d) {
+      D = d;
+      msCounty = new MultiSelect($('msCounty'), {
+        items: d.regions.map(function (r) { return { value: r.county, group: r.group }; }), allLabel: '全台灣', emptyLabel: '全台灣'
+      });
+      msIndustry = new MultiSelect($('msIndustry'), {
+        items: d.industryNames.map(function (n) { return { value: n }; }), emptyLabel: '全部行業'
+      });
+      msSource = new MultiSelect($('msSource'), {
+        items: d.sources.map(function (n) { return { value: n }; }), emptyLabel: '全部來源'
+      });
+      $('fStatuses').innerHTML = d.statuses.map(function (s) {
+        return '<label class="chip"><input type="checkbox" class="fSt" value="' + esc(s) + '">' + esc(s) + '</label>';
+      }).join('');
+      $('hotCounties').innerHTML = d.hotCounties.map(function (c) {
+        return '<span class="tag" onclick="quickCounty(\'' + esc(c) + '\')">' + esc(c.replace('臺', '台')) + '</span>';
+      }).join('');
+      $('hotIndustries').innerHTML = d.industryNames.slice(0, 6).map(function (n) {
+        return '<span class="tag" onclick="quickIndustry(\'' + esc(n) + '\')">' + esc(n) + '</span>';
+      }).join('');
+      $('markMenu').innerHTML = d.statuses.map(function (s) {
+        return '<button onclick="markSelected(\'' + esc(s) + '\')">標記為「' + esc(s) + '」</button>';
+      }).join('');
+      renderStats(d.stats);
+      initCollect(d);
+      route();
+      search(1);
+    }).catch(function (e) {
+      $('tbody').innerHTML = '<tr><td colspan="9" class="empty">' + esc((e && e.message) || e) + '</td></tr>';
+    });
+  }
+
+  /* ───── 名單搜尋 ───── */
+  function filters() {
+    return {
+      counties: msCounty.values(),
+      industries: msIndustry.values(),
+      keyword: $('fKeyword').value.trim(),
+      hasPhone: $('fPhone').checked,
+      hasEmail: $('fEmail').checked,
+      hasAddress: $('fAddr').checked,
+      hasWebsite: $('fWeb').checked,
+      statuses: Array.prototype.filter.call(document.querySelectorAll('.fSt'), function (c) { return c.checked; }).map(function (c) { return c.value; }),
+      sources: msSource.values(),
+      dateFrom: $('fFrom').value,
+      dateTo: $('fTo').value,
+      sort: $('fSort').value
+    };
+  }
+  function search(page) {
+    if (!D) return;
+    Q = Object.assign(filters(), { page: page || 1, pageSize: Q.pageSize || 20 });
+    $('results').classList.add('loading');
+    call('queryList', Q).then(function (r) {
+      LAST = r;
+      renderTable(r);
+      renderStats(r.stats);
+    }).catch(err).then(function () { $('results').classList.remove('loading'); });
+  }
+  function quickCounty(c) { msCounty.set([c]); search(1); }
+  function quickIndustry(n) { msIndustry.set([n]); search(1); }
+  function setAdv(on) { $('adv').classList.toggle('open', on); $('advBtn').textContent = on ? '－ 收合篩選' : '＋ 精準篩選'; }
+  function toggleAdv() { setAdv(!$('adv').classList.contains('open')); }
+  function resetFilters() {
+    msCounty.set([]); msIndustry.set([]); msSource.set([]);
+    ['fKeyword', 'fFrom', 'fTo'].forEach(function (id) { $(id).value = ''; });
+    ['fPhone', 'fEmail', 'fAddr', 'fWeb'].forEach(function (id) { $(id).checked = false; });
+    document.querySelectorAll('.fSt').forEach(function (c) { c.checked = false; });
+    $('fSort').value = 'date_desc';
+    search(1);
+  }
+
+  function renderStats(s) {
+    $('sTotal').textContent = s.total.toLocaleString();
+    $('sToday').textContent = s.today.toLocaleString();
+    $('sCounties').textContent = s.counties + ' / 22';
+    $('sIndustries').textContent = s.industries;
+  }
+
+  function renderTable(r) {
+    $('rCount').textContent = '共 ' + r.total.toLocaleString() + ' 筆';
+    if (!r.rows.length) {
+      $('tbody').innerHTML = '<tr><td colspan="9" class="empty">' + (D.stats.total ? '沒有符合條件的店家，試試放寬條件。' :
+        '名單還是空的。到「數據採集」開始第一次採集，或按「手動新增」。') + '</td></tr>';
+    } else {
+      $('tbody').innerHTML = r.rows.map(function (o) {
+        var web = safeUrl(o['網站']);
+        var phone = o['電話'] || '';
+        var status = o['聯絡狀態'] || '未聯絡';
+        return '<tr>' +
+          '<td><input type="checkbox" class="rowchk" data-row="' + o._row + '" data-name="' + esc(o['店名']) + '"' + (SEL[o._row] === o['店名'] ? ' checked' : '') + ' onchange="toggleRow(this)"></td>' +
+          '<td class="name"><b>' + esc(o['店名']) + '</b><span class="badge src">' + esc(o['資料來源'] || '—') + '</span></td>' +
+          '<td class="nowrap">' + esc(o['縣市'] || '') + '<div class="sub">' + esc(o['區域'] || '') + '</div></td>' +
+          '<td><span class="badge">' + esc(o['行業'] || '—') + '</span></td>' +
+          '<td class="nowrap">' + (phone && phone !== '（無電話）' ? '<a href="tel:' + esc(phone.replace(/[^\d+]/g, '')) + '">' + esc(phone) + '</a>' :
+            '<span class="sub">' + (phone || '待補') + '</span>') + '</td>' +
+          '<td class="web">' + (web ? '<a href="' + esc(web) + '" target="_blank" rel="noopener">' + esc(web.replace(/^https?:\/\/(www\.)?/, '')) + '</a>' : '') +
+            (o['mail'] ? '<a href="mailto:' + esc(o['mail']) + '">' + esc(o['mail']) + '</a>' : '') + (!web && !o['mail'] ? '<span class="sub">—</span>' : '') + '</td>' +
+          '<td><span class="st st-' + esc(status) + '">' + esc(status) + '</span></td>' +
+          '<td class="nowrap sub">' + esc(o['蒐集日期'] || '') + '</td>' +
+          '<td class="nowrap"><button class="btn sm" onclick="openDetail(' + o._row + ')">詳細</button> <button class="btn sm" onclick="exportRow(' + o._row + ')">匯出</button></td>' +
+          '</tr>';
+      }).join('');
+    }
+    $('chkAll').checked = r.rows.length > 0 && r.rows.every(function (o) { return SEL[o._row] === o['店名']; });
+    renderPager(r);
+    renderSel();
+  }
+
+  function renderPager(r) {
+    var html = '<span class="note">每頁</span><select onchange="Q.pageSize=+this.value;search(1)">' + [20, 50, 100].map(function (n) {
+      return '<option' + (n === r.pageSize ? ' selected' : '') + '>' + n + '</option>';
+    }).join('') + '</select>';
+    if (r.pages > 1) {
+      var pages = [], p = r.page;
+      for (var i = 1; i <= r.pages; i++) if (i === 1 || i === r.pages || Math.abs(i - p) <= 2) pages.push(i);
+      html += '<button ' + (p === 1 ? 'disabled' : '') + ' onclick="search(' + (p - 1) + ')">‹</button>';
+      var prev = 0;
+      pages.forEach(function (i) {
+        if (i - prev > 1) html += '<span class="note">…</span>';
+        html += '<button class="' + (i === p ? 'on' : '') + '" onclick="search(' + i + ')">' + i + '</button>';
+        prev = i;
+      });
+      html += '<button ' + (p === r.pages ? 'disabled' : '') + ' onclick="search(' + (p + 1) + ')">›</button>';
+    }
+    $('pager').innerHTML = html;
+  }
+
+  /* 勾選 */
+  function toggleRow(c) { if (c.checked) SEL[c.dataset.row] = c.dataset.name; else delete SEL[c.dataset.row]; renderSel(); }
+  function checkPage(on) {
+    document.querySelectorAll('.rowchk').forEach(function (c) { c.checked = on; toggleRow(c); });
+  }
+  function selItems() { return Object.keys(SEL).map(function (k) { return { row: Number(k), name: SEL[k] }; }); }
+  function renderSel() {
+    var n = Object.keys(SEL).length;
+    $('selInfo').innerHTML = n ? '｜已勾選 <b>' + n + '</b> 筆 <button class="linkbtn" onclick="SEL={};renderTable(LAST)">取消勾選</button>' : '';
+  }
+
+  function markSelected(status) {
+    toggleDd('ddMark');
+    var items = selItems();
+    if (!items.length) { toast('請先勾選店家', true); return; }
+    call('markStatus', items, status).then(function (r) {
+      toast('已將 ' + r.updated + ' 筆標記為「' + status + '」' + (r.skipped ? '（' + r.skipped + ' 筆位置已變動，請重新搜尋）' : ''));
+      SEL = {};
+      search(Q.page);
+    }).catch(err);
+  }
+
+  /* 詳細資料 */
+  function openDetail(row) {
+    var o = (LAST.rows || []).filter(function (x) { return x._row === row; })[0];
+    if (!o) return;
+    DETAIL = o;
+    $('dTitle').textContent = o['店名'];
+    var editable = ['店名', '地址', '電話', 'mail', '網站', '資料來源', '行業', '縣市', '區域', '聯絡狀態', '備註'];
+    var html = '';
+    editable.forEach(function (k) {
+      var v = o[k] || '';
+      var input;
+      if (k === '聯絡狀態') input = '<select class="inp" data-k="' + k + '">' + D.statuses.map(function (s) { return '<option' + (s === (v || '未聯絡') ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>';
+      else if (k === '備註') input = '<textarea class="inp" data-k="' + k + '">' + esc(v) + '</textarea>';
+      else input = '<input class="inp" data-k="' + k + '" value="' + esc(v) + '"' + (k === 'mail' ? ' type="email" placeholder="從官網或粉專找到後填入"' : '') + '>';
+      html += '<span>' + esc(k) + '</span>' + input;
+    });
+    html += '<span>蒐集日期</span><div>' + esc(o['蒐集日期'] || '') + '</div>';
+    Object.keys(o).forEach(function (k) {
+      if (k[0] !== '_' && editable.indexOf(k) < 0 && ['蒐集日期', 'Google地圖連結', 'place_id'].indexOf(k) < 0 && o[k]) {
+        html += '<span>' + esc(k) + '</span><div>' + esc(o[k]) + '</div>';
+      }
+    });
+    $('dBody').innerHTML = html;
+    var map = safeUrl(o['Google地圖連結']) || (o['地址'] ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o['店名'] + ' ' + o['地址']) : '');
+    $('dMap').style.display = map ? '' : 'none';
+    $('dMap').href = map || '#';
+    $('mDetail').classList.add('on');
+  }
+  function saveDetail() {
+    var fields = {};
+    $('dBody').querySelectorAll('[data-k]').forEach(function (el) { fields[el.dataset.k] = el.value; });
+    call('saveRecord', DETAIL._row, DETAIL['店名'], fields).then(function () {
+      closeModal('mDetail');
+      toast('已儲存');
+      search(Q.page);
+    }).catch(err);
+  }
+
+  /* 手動新增 */
+  function openAdd() {
+    var fields = [['店名', '必填'], ['電話', '電話或地址至少填一個'], ['地址', ''], ['mail', ''], ['網站', 'https://']];
+    var html = fields.map(function (f) {
+      return '<span>' + f[0] + '</span><input class="inp" data-k="' + f[0] + '" placeholder="' + esc(f[1]) + '">';
+    }).join('');
+    html += '<span>資料來源</span><select class="inp" data-k="資料來源">' + D.sources.filter(function (s) { return s !== 'Google地圖'; })
+      .map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select>';
+    html += '<span>行業</span><select class="inp" data-k="行業"><option value="">（未分類）</option>' + D.industryNames.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select>';
+    html += '<span>備註</span><textarea class="inp" data-k="備註" placeholder="例如：104 正在徵美甲師"></textarea>';
+    $('aBody').innerHTML = html;
+    $('mAdd').classList.add('on');
+  }
+  function saveAdd(force) {
+    var rec = { force: force };
+    $('aBody').querySelectorAll('[data-k]').forEach(function (el) { rec[el.dataset.k] = el.value; });
+    call('addRecord', rec).then(function (r) {
+      if (r.duplicate) {
+        if (confirm(r.duplicate + '。\n確定還是要新增嗎？')) saveAdd(true);
+        return;
+      }
+      closeModal('mAdd');
+      toast('已新增「' + rec['店名'] + '」');
+      call('getDashboard').then(function (d) { D.stats = d.stats; });
+      search(1);
+    }).catch(err);
+  }
+
+  /* ───── 匯出 ───── */
+  function download(headers, rows, fmt, name, cols) {
+    var idx = cols ? cols.map(function (c) { return headers.indexOf(c); }).filter(function (i) { return i >= 0; }) : headers.map(function (h, i) { return i; });
+    var hs = idx.map(function (i) { return headers[i]; });
+    var data = rows.map(function (r) { return idx.map(function (i) { return r[i]; }); });
+    var stamp = (D && D.today) || '';
+    var file = '美業名單_' + name + '_' + stamp;
+    if (fmt === 'xlsx' && window.XLSX) {
+      var ws = XLSX.utils.aoa_to_sheet([hs].concat(data));
+      ws['!cols'] = hs.map(function (h) { return { wch: { '店名': 24, '地址': 36, '網站': 30, 'Google地圖連結': 30, '備註': 30 }[h] || 12 }; });
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '名單');
+      XLSX.writeFile(wb, file + '.xlsx');
+    } else {
+      if (fmt === 'xlsx') toast('Excel 元件載入失敗，改下載 CSV（Excel 一樣可以開）', true);
+      var csv = [hs].concat(data).map(function (r) {
+        return r.map(function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',');
+      }).join('\r\n');
+      var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = file + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+  }
+  function fetchExport(scope) {
+    if (scope === 'selected') {
+      var items = selItems();
+      if (!items.length) return Promise.reject(new Error('請先在「名單搜尋」勾選店家'));
+      return call('exportList', Q, items);
+    }
+    return call('exportList', scope === 'all' ? {} : Q, null);
+  }
+  function quickExport(fmt, scope) {
+    toggleDd('ddExport');
+    fetchExport(scope).then(function (r) {
+      if (!r.rows.length) { toast('沒有可匯出的資料', true); return; }
+      download(r.headers, r.rows, fmt, scope === 'selected' ? '勾選' + r.rows.length + '筆' : '搜尋結果');
+      toast('已下載 ' + r.rows.length + ' 筆');
+    }).catch(err);
+  }
+  function exportRow(row) {
+    var o = LAST.rows.filter(function (x) { return x._row === row; })[0];
+    call('exportList', Q, [{ row: row, name: o['店名'] }]).then(function (r) { download(r.headers, r.rows, 'xlsx', o['店名']); }).catch(err);
+  }
+  function exportOne() { exportRow(DETAIL._row); }
+  function renderExportPage() {
+    if (!D) return;
+    $('eFilteredN').textContent = LAST ? LAST.total.toLocaleString() : '0';
+    $('eSelectedN').textContent = Object.keys(SEL).length;
+    if (!$('eCols').children.length) {
+      var def = ['店名', '地址', '電話', 'mail', '資料來源', '行業', '縣市', '區域', '網站', '聯絡狀態', '備註', '蒐集日期'];
+      $('eCols').innerHTML = D.headers.map(function (h) {
+        return '<label><input type="checkbox" class="eCol" value="' + esc(h) + '"' + (def.indexOf(h) >= 0 ? ' checked' : '') + '> ' + esc(h) + '</label>';
+      }).join('');
+    }
+  }
+  function doExport() {
+    var scope = document.querySelector('input[name=eScope]:checked').value;
+    var fmt = document.querySelector('input[name=eFmt]:checked').value;
+    var cols = Array.prototype.filter.call(document.querySelectorAll('.eCol'), function (c) { return c.checked; }).map(function (c) { return c.value; });
+    if (!cols.length) { toast('請至少勾選一個欄位', true); return; }
+    fetchExport(scope).then(function (r) {
+      if (!r.rows.length) { toast('沒有可匯出的資料', true); return; }
+      download(r.headers, r.rows, fmt, { filtered: '搜尋結果', selected: '勾選', all: '全部' }[scope], cols);
+      toast('已下載 ' + r.rows.length + ' 筆');
+    }).catch(err);
+  }
+
+  /* ───── 數據採集 ───── */
+  function initCollect(d) {
+    $('keyAlert').classList.toggle('on', !d.hasKey);
+    $('cIndustries').innerHTML = d.industries.map(function (x) {
+      return '<label title="搜尋關鍵字：' + esc(x.keywords.join('、')) + '"><input type="checkbox" class="cInd" value="' + esc(x.name) + '" checked onchange="cEstimate()"> ' + esc(x.name) + '</label>';
+    }).join('');
+    var groups = {};
+    d.regions.forEach(function (r) { (groups[r.group] = groups[r.group] || []).push(r); });
+    $('cRegions').innerHTML = Object.keys(groups).map(function (g) {
+      return '<div class="region-g"><span class="gt">' + esc(g) + '</span> <button class="linkbtn" style="font-size:12px" onclick="cGroup(\'' + esc(g) + '\')">全選</button><div class="cgrid">' +
+        groups[g].map(function (r) {
+          return '<label><input type="checkbox" class="cCty" data-g="' + esc(g) + '" value="' + esc(r.county) + '" onchange="cEstimate()"> ' + esc(r.county) + ' <span class="note">' + r.districts.length + '</span></label>';
+        }).join('') + '</div></div>';
+    }).join('');
+    $('cSheets').innerHTML = d.sheets.length ? d.sheets.map(function (n) {
+      return '<label><input type="checkbox" class="cSht" value="' + esc(n) + '"> ' + esc(n) + '</label>';
+    }).join('') : '<span class="note">（試算表裡沒有其他工作表。可以把既有名單整張複製進來再勾選。）</span>';
+    var o = d.lastOptions;
+    if (o) {
+      document.querySelectorAll('.cInd').forEach(function (c) { c.checked = o.industries.indexOf(c.value) >= 0; });
+      document.querySelectorAll('.cCty').forEach(function (c) { c.checked = o.counties.indexOf(c.value) >= 0; });
+      document.querySelectorAll('.cSht').forEach(function (c) { c.checked = (o.compareSheets || []).indexOf(c.value) >= 0; });
+      var lv = document.querySelector('input[name=cLevel][value="' + o.level + '"]');
+      if (lv) lv.checked = true;
+      $('cPhones').checked = o.phones !== false;
+    }
+    if (d.schedule) {
+      $('cSchedule').value = String(d.schedule.weeks);
+      $('cScheduleInfo').textContent = '目前排程：' + describe(d.schedule.opts);
+    }
+    renderCollect(d.status);
+    cEstimate();
+    if (d.status.running) startPoll();
+  }
+  function cChecked(cls) {
+    return Array.prototype.filter.call(document.querySelectorAll('.' + cls), function (c) { return c.checked; }).map(function (c) { return c.value; });
+  }
+  function cAll(cls, on) { document.querySelectorAll('.' + cls).forEach(function (c) { c.checked = on; }); cEstimate(); }
+  function cGroup(g) { document.querySelectorAll('.cCty[data-g="' + g + '"]').forEach(function (c) { c.checked = true; }); cEstimate(); }
+  function cOptions() {
+    return { industries: cChecked('cInd'), counties: cChecked('cCty'), level: document.querySelector('input[name=cLevel]:checked').value,
+      compareSheets: cChecked('cSht'), phones: $('cPhones').checked };
+  }
+  function cCount(o) {
+    var kw = D.industries.filter(function (x) { return o.industries.indexOf(x.name) >= 0; }).reduce(function (s, x) { return s + x.keywords.length; }, 0);
+    var areas = D.regions.filter(function (r) { return o.counties.indexOf(r.county) >= 0; }).reduce(function (s, r) { return s + (o.level === 'county' ? 1 : r.districts.length); }, 0);
+    return kw * areas;
+  }
+  function cEstimate() {
+    var n = cCount(cOptions());
+    $('cEstimate').textContent = n ? '將執行 ' + n.toLocaleString() + ' 組搜尋，約需 ' + Math.max(1, Math.round(n / 20 * 4 / 60)) +
+      ' 分鐘以上（自動分段接續，可以關掉網頁）。搜尋本身不收費。' : '請在左邊勾選行業和地區。';
+  }
+  function describe(o) {
+    return o.industries.join('、') + '｜' + (o.counties.length === D.regions.length ? '全台灣' : o.counties.join('、')) + '｜' + (o.level === 'county' ? '依縣市' : '依鄉鎮市區');
+  }
+  var LABEL_STATES = ['searching', 'details', 'phones'];
+  function renderCollect(s) {
+    var j = s.job;
+    $('cState').textContent = s.label;
+    $('cState').className = 'state ' + j.state;
+    $('cStart').disabled = s.running; $('cFill').disabled = s.running;
+    $('cStop').style.display = s.running ? '' : 'none';
+    $('cResume').style.display = !s.running && (j.state === 'stopped' || j.state === 'error' || LABEL_STATES.indexOf(j.state) >= 0) ? '' : 'none';
+    var lines = [];
+    if (j.state === 'searching' && j.total) {
+      $('cBarWrap').style.display = '';
+      $('cBar').style.width = Math.round(j.pos / j.total * 100) + '%';
+      lines.push('搜尋 ' + j.pos.toLocaleString() + ' / ' + j.total.toLocaleString() + ' 組，發現新店家 ' + j.found.toLocaleString() + ' 家');
+    } else { $('cBarWrap').style.display = 'none'; }
+    if (j.state !== 'idle' && j.state !== 'searching') lines.push('本次：新店家 ' + (j.found || 0) + '，已收錄 ' + (j.added || 0) + '，補上電話 ' + (j.phones || 0));
+    if (j.message) lines.push(j.message);
+    lines.push('名單共 ' + s.outCount.toLocaleString() + ' 家' + (s.pendingDetails ? '；待查店名 ' + s.pendingDetails + ' 家' : '') + (s.pendingPhones ? '；待查電話 ' + s.pendingPhones + ' 家' : ''));
+    $('cStatus').textContent = lines.join('\n');
+    var u = s.usage;
+    $('cMonth').textContent = u.month;
+    $('uPro').textContent = u.pro.toLocaleString() + ' / ' + u.limitPro.toLocaleString();
+    $('uEnt').textContent = u.ent.toLocaleString() + ' / ' + u.limitEnt.toLocaleString();
+    bar('Pro', u.pro, u.limitPro); bar('Ent', u.ent, u.limitEnt);
+    $('cLimPro').value = u.limitPro; $('cLimEnt').value = u.limitEnt;
+    $('quotaPill').innerHTML = (s.running ? '<b style="color:var(--brand)">● 採集中</b>　' : '') + '本月額度　店名 <b>' + u.pro + '</b>/' + u.limitPro + '　電話 <b>' + u.ent + '</b>/' + u.limitEnt;
+  }
+  function bar(k, used, limit) {
+    var pct = limit ? Math.min(100, used / limit * 100) : 100;
+    $('b' + k).style.width = pct + '%';
+    $('b' + k + 'W').className = 'bar' + (pct >= 100 ? ' full' : '');
+  }
+  function refreshStatus() { call('getStatus').then(renderCollect).catch(function () {}); }
+  function startPoll() {
+    if (poll) return;
+    poll = setInterval(function () {
+      call('getStatus').then(function (s) {
+        renderCollect(s);
+        if (!s.running) { clearInterval(poll); poll = null; search(Q.page); }
+      }).catch(function () {});
+    }, 5000);
+  }
+  function kick() { startPoll(); call('runChunk').then(renderCollect).catch(err); }
+  function cStart(skip) {
+    var o = cOptions(); o.skipSearch = skip;
+    if (!skip && !cCount(o)) { toast('請至少勾選一個行業和一個地區', true); return; }
+    $('cStart').disabled = true;
+    call('startJob', o).then(function (s) { renderCollect(s); kick(); toast(skip ? '開始補資料' : '開始採集，可以關掉網頁，會自動接續'); })
+      .catch(function (e) { $('cStart').disabled = false; err(e); });
+  }
+  function cResume() { call('resumeJob').then(function (s) { renderCollect(s); kick(); }).catch(err); }
+  function cStop() { call('stopJob').then(renderCollect).catch(err); }
+  function cSaveKey() {
+    call('saveApiKey', $('cKey').value).then(function () { $('cKey').value = ''; $('keyAlert').classList.remove('on'); D.hasKey = true; toast('金鑰已儲存'); }).catch(err);
+  }
+  function cSaveLimits() { call('saveLimits', $('cLimPro').value, $('cLimEnt').value).then(function (s) { renderCollect(s); toast('上限已儲存'); }).catch(err); }
+  function cSaveSchedule() {
+    call('setSchedule', $('cSchedule').value, cOptions()).then(function (sch) {
+      $('cScheduleInfo').textContent = sch ? '目前排程：' + describe(sch.opts) : '';
+      toast(sch ? '排程已儲存' : '已取消自動執行');
+    }).catch(err);
+  }
+
+  init();
+</script>
+</body>
+</html>

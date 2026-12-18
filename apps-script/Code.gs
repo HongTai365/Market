@@ -76,7 +76,8 @@ var STATE_LABEL = {
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('店家蒐集')
-    .addItem('開啟搜尋面板', 'showSidebar')
+    .addItem('開啟網頁版', 'showWebLink')
+    .addItem('開啟搜尋面板（側邊欄）', 'showSidebar')
     .addSeparator()
     .addItem('初始化／修復工作表', 'setupSheets')
     .addToUi();
@@ -89,7 +90,7 @@ function showSidebar() {
 }
 
 function setupSheets() {
-  var ss = SpreadsheetApp.getActive();
+  var ss = ss_();
   var out = ss.getSheetByName(SHEET_OUT);
   if (!out) {
     out = ss.insertSheet(SHEET_OUT, 0);
@@ -125,7 +126,7 @@ function setupSheets() {
 }
 
 function ensureHiddenSheet_(name, headers) {
-  var ss = SpreadsheetApp.getActive();
+  var ss = ss_();
   var sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
@@ -140,7 +141,7 @@ function ensureHiddenSheet_(name, headers) {
 function getInitData() {
   setupSheets();
   var props = PropertiesService.getScriptProperties();
-  var ss = SpreadsheetApp.getActive();
+  var ss = ss_();
   var skip = [SHEET_OUT, SHEET_KW, SHEET_SYS, SHEET_JOB];
   return {
     industries: readKeywords_().industries,
@@ -511,7 +512,7 @@ function isHair_(p, exclude) {
 /** 從「蒐集名單」和使用者勾選的既有名單建立比對索引（place_id、店名+地址、電話）。 */
 function buildIndex_(compareSheets, phonesOnly) {
   var index = { ids: {}, nameAddr: {}, phones: {} };
-  var ss = SpreadsheetApp.getActive();
+  var ss = ss_();
   var names = [SHEET_OUT].concat(compareSheets || []);
   names.forEach(function (name) {
     var sh = ss.getSheetByName(name);
@@ -741,9 +742,25 @@ function addUsage_(kind, n) {
 
 /* ───────────── 小工具 ───────────── */
 
+/**
+ * 名單所在的試算表。從試算表開啟時會記住它的 ID，
+ * 網頁版和排程（沒有「目前開啟的試算表」）就用這個 ID 找到名單。
+ */
+function ss_() {
+  var props = PropertiesService.getScriptProperties();
+  var ss = SpreadsheetApp.getActive();
+  if (ss) {
+    if (props.getProperty('SS_ID') !== ss.getId()) props.setProperty('SS_ID', ss.getId());
+    return ss;
+  }
+  var id = props.getProperty('SS_ID');
+  if (!id) throw new Error('請先打開名單所在的 Google 試算表，從上方選單「店家蒐集 → 開啟網頁版」開一次，系統才會記住名單位置。');
+  return SpreadsheetApp.openById(id);
+}
+
 function sheet_(name) {
-  var sh = SpreadsheetApp.getActive().getSheetByName(name);
-  if (!sh) { setupSheets(); sh = SpreadsheetApp.getActive().getSheetByName(name); }
+  var sh = ss_().getSheetByName(name);
+  if (!sh) { setupSheets(); sh = ss_().getSheetByName(name); }
   return sh;
 }
 
