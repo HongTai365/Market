@@ -19,7 +19,12 @@ class Sheet {
     }
     return 0;
   }
-  getLastColumn() { return Math.max(0, ...this.data.map((r) => r.length)); }
+  getLastColumn() {
+    let m = 0;
+    this.data.forEach((r) => { for (let j = r.length - 1; j >= 0; j--) if (r[j] !== '' && r[j] !== undefined) { m = Math.max(m, j + 1); break; } });
+    return m;
+  }
+  getMaxRows() { return Math.max(1000, this.data.length); }
   getRange(a, b, c, d) {
     if (typeof a === 'string') {  // 'C:C' 之類
       return new Range(this, 1, 1, 1, 1);
@@ -59,6 +64,7 @@ class Range {
   setValue(v) { return this.setValues([[v]]); }
   setFontWeight() { return this; }
   setNumberFormat() { return this; }
+  setDataValidation(v) { this.sh.validation = v; return this; }
 }
 class Spreadsheet {
   constructor() { this.sheets = []; }
@@ -77,7 +83,7 @@ function makeApi() {
     '美容美體': [['h1', 'c1', 'g1', 'e1', 'd1', 'b1']]
   };
   const places = {
-    n1: { displayName: { text: '小花美甲' }, formattedAddress: '106台灣臺北市大安區復興南路一段1號', primaryType: 'nail_salon', phone: '02 2700 0001' },
+    n1: { displayName: { text: '小花美甲' }, formattedAddress: '106台灣臺北市大安區復興南路一段1號', primaryType: 'nail_salon', phone: '02 2700 0001', web: 'https://n1.example.com' },
     n2: { displayName: { text: 'Nail House' }, formattedAddress: '106台灣臺北市大安區忠孝東路四段2號', primaryType: 'nail_salon', phone: '' },
     n3: { displayName: { text: '晶亮美甲' }, formattedAddress: '110台灣台北市信義區松仁路3號', primaryType: 'nail_salon', phone: '0912 345 678' },
     t1: { displayName: { text: '韓式霧眉工作室' }, formattedAddress: '106台灣臺北市大安區和平東路4號', primaryType: 'beauty_salon', phone: '02 2700 0004' },
@@ -107,11 +113,11 @@ function makeApi() {
         }
         const id = decodeURIComponent(r.url.split('/places/')[1].split('?')[0]);
         const mask = r.headers['X-Goog-FieldMask'];
-        if (mask === 'nationalPhoneNumber') calls.ent++; else calls.pro++;
+        if (mask === 'nationalPhoneNumber,websiteUri') calls.ent++; else calls.pro++;
         const p = places[id];
         if (!p) return resp(404, { error: { message: 'not found' } });
-        if (mask === 'nationalPhoneNumber') return resp(200, p.phone ? { nationalPhoneNumber: p.phone } : {});
-        assert.ok(!mask.includes('Phone'), '店名階段不可要求電話欄位（會變成較貴的等級）');
+        if (mask === 'nationalPhoneNumber,websiteUri') return resp(200, Object.assign({}, p.phone ? { nationalPhoneNumber: p.phone } : {}, p.web ? { websiteUri: p.web } : {}));
+        assert.ok(!/Phone|website/.test(mask), '店名階段不可要求電話、網站欄位（會變成較貴的等級）');
         return resp(200, Object.assign({ id, googleMapsUri: 'https://maps.google.com/?cid=' + id, businessStatus: 'OPERATIONAL' },
           { displayName: p.displayName, formattedAddress: p.formattedAddress, primaryType: p.primaryType },
           p.businessStatus ? { businessStatus: p.businessStatus } : {}));
@@ -129,7 +135,14 @@ function load() {
   const api = makeApi();
   const ctx = {
     console,
-    SpreadsheetApp: { getActive: () => ss, getUi: () => ({}) },
+    SpreadsheetApp: {
+      getActive: () => ss,
+      getUi: () => ({}),
+      newDataValidation: () => {
+        const v = { list: null, requireValueInList: (l) => { v.list = l; return v; }, setAllowInvalid: () => v, build: () => v };
+        return v;
+      }
+    },
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: (k) => (k in props ? props[k] : null),
@@ -165,7 +178,11 @@ function runToEnd(ctx) {
   throw new Error('沒有結束');
 }
 
-const out = (ss) => ss.getSheetByName('蒐集名單').data.slice(1).filter((r) => r.length);
+// 把「蒐集名單」轉成 [{標題: 值}]，不依賴欄位順序
+const out = (ss) => {
+  const [h, ...rows] = ss.getSheetByName('蒐集名單').data;
+  return rows.filter((r) => r.length).map((r) => Object.fromEntries(h.map((k, i) => [k, r[i] === undefined ? '' : r[i]])));
+};
 const OPTS = { industries: ['美甲', '紋繡', '美容美體'], counties: ['臺北市'], level: 'county', compareSheets: ['我的名單'], phones: true };
 
 /* ───── 測試 ───── */
@@ -212,14 +229,21 @@ test('完整流程：去重、排除美髮/歇業/已在名單/電話重複，�
   assert.strictEqual(s.job.state, 'done', s.job.message);
 
   const rows = out(ss);
-  const names = rows.map((r) => r[0]).sort();
+  const names = rows.map((r) => r['店名']).sort();
   assert.deepStrictEqual(names, ['Nail House', '小花美甲', '晶亮美甲', '韓式霧眉工作室'].sort());
-  const byName = Object.fromEntries(rows.map((r) => [r[0], r]));
-  assert.strictEqual(byName['小花美甲'][2], '02 2700 0001');
-  assert.strictEqual(byName['Nail House'][2], '（無電話）');
-  assert.strictEqual(byName['晶亮美甲'][5], '信義區', '地區從地址判斷');
-  assert.strictEqual(byName['韓式霧眉工作室'][3], '紋繡');
-  assert.strictEqual(byName['小花美甲'][3], '美甲', '先搜到的行業');
+  const byName = Object.fromEntries(rows.map((r) => [r['店名'], r]));
+  assert.strictEqual(byName['小花美甲']['電話'], '02 2700 0001');
+  assert.strictEqual(byName['小花美甲']['網站'], 'https://n1.example.com');
+  assert.strictEqual(byName['小花美甲']['資料來源'], 'Google地圖');
+  assert.strictEqual(byName['小花美甲']['聯絡狀態'], '未聯絡');
+  assert.strictEqual(byName['小花美甲']['mail'], '');
+  assert.strictEqual(byName['Nail House']['電話'], '（無電話）');
+  assert.strictEqual(byName['晶亮美甲']['區域'], '信義區', '地區從地址判斷');
+  assert.strictEqual(byName['韓式霧眉工作室']['行業'], '紋繡');
+  assert.strictEqual(byName['小花美甲']['行業'], '美甲', '先搜到的行業');
+  const header = ss.getSheetByName('蒐集名單').data[0];
+  assert.deepStrictEqual(header.slice(0, 5), ['店名', '地址', '電話', 'mail', '資料來源']);
+  assert.deepStrictEqual(Array.from(ss.getSheetByName('蒐集名單').validation.list), ['未聯絡', '已聯絡', '有興趣', '已報價', '已成交', '不需要']);
 
   const sys = Object.fromEntries(ss.getSheetByName('_系統').data.slice(1).map((r) => [r[0], r[1]]));
   assert.strictEqual(sys.h1, '略過-美髮');
@@ -307,4 +331,28 @@ test('依鄉鎮市區產生搜尋組合；排程需要條件', () => {
   // 全台灣
   const all = ctx.normalizeOptions_({ industries: ['美甲'], counties: ctx.REGIONS.map((r) => r.county) });
   assert.strictEqual(ctx.buildQueries_(all).length, 367);
+});
+
+test('舊版名單會自動補欄位；使用者調整欄位順序也能寫對', () => {
+  const { ctx, ss } = load();
+  const old = ss.insertSheet('蒐集名單', 0);
+  // 舊版欄位，而且使用者把電話移到最前面、自己加了「負責業務」欄
+  old.data = [['電話', '店名', '地址', '負責業務', '行業', '縣市', '區域', 'Google地圖連結', '蒐集日期', 'place_id'],
+    ['02 9999 9999', '舊店', '臺北市中山區1號', '小明', '美甲', '臺北市', '中山區', '', '2026-12-01', 'old1']];
+  ctx.setupSheets();
+  const header = old.data[0];
+  for (const h of ['mail', '資料來源', '網站', '聯絡狀態', '備註']) assert.ok(header.includes(h), '缺少 ' + h);
+  assert.strictEqual(header[3], '負責業務', '使用者自己的欄位保留不動');
+  ctx.saveApiKey('KEY');
+  ctx.startJob(Object.assign({}, OPTS, { compareSheets: [] }));
+  const s = runToEnd(ctx);
+  assert.strictEqual(s.job.state, 'done', s.job.message);
+  const rows = out(ss);
+  assert.strictEqual(rows[0]['店名'], '舊店');
+  assert.strictEqual(rows[0]['負責業務'], '小明');
+  const n1 = rows.find((r) => r['店名'] === '小花美甲');
+  assert.strictEqual(n1['電話'], '02 2700 0001');
+  assert.strictEqual(n1['地址'], '臺北市大安區復興南路一段1號');
+  assert.strictEqual(n1['負責業務'], '');
+  assert.strictEqual(n1['網站'], 'https://n1.example.com');
 });

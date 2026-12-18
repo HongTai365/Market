@@ -16,8 +16,11 @@ var SHEET_KW = '行業關鍵字';
 var SHEET_SYS = '_系統';
 var SHEET_JOB = '_任務';
 
-var OUT_HEADERS = ['店名', '地址', '電話', '行業', '縣市', '區域', 'Google地圖連結', '蒐集日期', 'place_id'];
-var COL = { name: 1, addr: 2, phone: 3, industry: 4, county: 5, district: 6, url: 7, date: 8, id: 9 };
+// 欄位依標題名稱對應：可以自己調整順序或在中間插入欄位，程式會照標題找欄位寫入
+var OUT_HEADERS = ['店名', '地址', '電話', 'mail', '資料來源', '行業', '縣市', '區域', '網站',
+  'Google地圖連結', '聯絡狀態', '備註', '蒐集日期', 'place_id'];
+var CONTACT_STATUS = ['未聯絡', '已聯絡', '有興趣', '已報價', '已成交', '不需要'];
+var SOURCE_GOOGLE = 'Google地圖';
 var SYS_HEADERS = ['place_id', '狀態', '行業', '縣市', '區域', '更新日期'];
 var JOB_HEADERS = ['搜尋字串', '行業', '縣市', '區域'];
 
@@ -49,7 +52,7 @@ var NO_PHONE = '（無電話）';
 var SEARCH_URL = 'https://places.googleapis.com/v1/places:searchText';
 var DETAILS_URL = 'https://places.googleapis.com/v1/places/';
 var PRO_FIELDS = 'id,displayName,formattedAddress,types,primaryType,businessStatus,googleMapsUri';
-var PHONE_FIELDS = 'nationalPhoneNumber';
+var PHONE_FIELDS = 'nationalPhoneNumber,websiteUri';  // 同屬 Enterprise 等級，一起查不會多計費
 
 var TZ = 'Asia/Taipei';
 var CHUNK_MS = 4.5 * 60 * 1000;   // Apps Script 單次最多 6 分鐘，留一點緩衝
@@ -92,8 +95,18 @@ function setupSheets() {
     out = ss.insertSheet(SHEET_OUT, 0);
     out.getRange(1, 1, 1, OUT_HEADERS.length).setValues([OUT_HEADERS]).setFontWeight('bold');
     out.setFrozenRows(1);
-    out.getRange('C:C').setNumberFormat('@');  // 電話當文字，開頭的 0 才不會被吃掉
+  } else {
+    // 舊版名單或使用者刪掉某欄：把缺少的欄位補在最右邊
+    var have = out.getRange(1, 1, 1, Math.max(1, out.getLastColumn())).getValues()[0].map(String);
+    var missing = OUT_HEADERS.filter(function (h) { return have.indexOf(h) < 0; });
+    if (missing.length) {
+      out.getRange(1, have.filter(String).length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
+    }
   }
+  var cols = outCols_(out);
+  out.getRange(2, cols['電話'], out.getMaxRows() - 1, 1).setNumberFormat('@');  // 電話當文字，開頭的 0 才不會被吃掉
+  out.getRange(2, cols['聯絡狀態'], out.getMaxRows() - 1, 1).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireValueInList(CONTACT_STATUS, true).setAllowInvalid(true).build());
   var kw = ss.getSheetByName(SHEET_KW);
   if (!kw) {
     kw = ss.insertSheet(SHEET_KW);
@@ -165,7 +178,7 @@ function getStatus() {
     usage: u,
     outCount: Math.max(0, sheet_(SHEET_OUT).getLastRow() - 1),
     pendingDetails: countWhere_(SHEET_SYS, 2, function (v) { return v === STATUS.NEW; }),
-    pendingPhones: countWhere_(SHEET_OUT, COL.phone, function (v) { return v === ''; })
+    pendingPhones: countWhere_(SHEET_OUT, outCols_(sheet_(SHEET_OUT))['電話'], function (v) { return v === ''; })
   };
 }
 
@@ -359,6 +372,8 @@ function detailsPhase_(job, key, deadline) {
 
   var index = buildIndex_(job.opts.compareSheets);
   var exclude = readKeywords_().exclude;
+  var cols = outCols_(outSheet);
+  var width = outSheet.getLastColumn();
   var cursor = 0;
   while (cursor < pending.length && Date.now() < deadline) {
     var left = remaining_('pro');
@@ -377,8 +392,18 @@ function detailsPhase_(job, key, deadline) {
       var status = classify_(p, exclude, index);
       if (status === STATUS.ADDED) {
         var region = parseRegion_(p.formattedAddress) || { county: r[3], district: r[4] };
-        outRows.push(['' + ((p.displayName && p.displayName.text) || ''), cleanAddress_(p.formattedAddress),
-          '', r[2], region.county, region.district, p.googleMapsUri || '', today_(), p.id]);
+        outRows.push(makeRow_(cols, width, {
+          '店名': '' + ((p.displayName && p.displayName.text) || ''),
+          '地址': cleanAddress_(p.formattedAddress),
+          '資料來源': SOURCE_GOOGLE,
+          '行業': r[2],
+          '縣市': region.county,
+          '區域': region.district,
+          'Google地圖連結': p.googleMapsUri || '',
+          '聯絡狀態': CONTACT_STATUS[0],
+          '蒐集日期': today_(),
+          'place_id': p.id
+        }));
         index.ids[p.id] = true;
         index.nameAddr[nameAddrKey_(p.displayName && p.displayName.text, p.formattedAddress)] = true;
       }
@@ -387,7 +412,7 @@ function detailsPhase_(job, key, deadline) {
       countStatus_(job, status);
     });
     if (outRows.length) {
-      outSheet.getRange(outSheet.getLastRow() + 1, 1, outRows.length, OUT_HEADERS.length).setValues(outRows);
+      outSheet.getRange(outSheet.getLastRow() + 1, 1, outRows.length, width).setValues(outRows);
       job.added += outRows.length;
     }
     // 每批都寫回狀態，中途中斷也不會重複收錄
@@ -402,9 +427,11 @@ function detailsPhase_(job, key, deadline) {
 // 階段 3：查電話（Enterprise），電話跟既有名單重複的就移除
 function phonesPhase_(job, key, deadline) {
   var outSheet = sheet_(SHEET_OUT);
-  var rows = readBody_(outSheet, OUT_HEADERS.length);
+  var cols = outCols_(outSheet);
+  var cPhone = cols['電話'] - 1, cId = cols['place_id'] - 1, cWeb = cols['網站'] - 1;
+  var rows = readBody_(outSheet, outSheet.getLastColumn());
   var pending = [];
-  rows.forEach(function (r, i) { if (r[COL.id - 1] && String(r[COL.phone - 1]) === '') pending.push(i); });
+  rows.forEach(function (r, i) { if (r[cId] && String(r[cPhone]) === '') pending.push(i); });
   if (!pending.length) { finish_(job); return; }
 
   var index = buildIndex_(job.opts.compareSheets, true);
@@ -420,7 +447,7 @@ function phonesPhase_(job, key, deadline) {
       break;
     }
     var batch = pending.slice(cursor, cursor + Math.min(BATCH, left));
-    var res = fetchAll_(batch.map(function (i) { return detailsRequest_(key, rows[i][COL.id - 1], PHONE_FIELDS); }), true);
+    var res = fetchAll_(batch.map(function (i) { return detailsRequest_(key, rows[i][cId], PHONE_FIELDS); }), true);
     addUsage_('ent', res.filter(function (d) { return d !== undefined; }).length);
     res.forEach(function (p, j) {
       var i = batch[j];
@@ -428,13 +455,17 @@ function phonesPhase_(job, key, deadline) {
       var norm = normPhone_(phone);
       if (norm && index.phones[norm]) {
         toDelete.push(i);
-        setSysStatus_(sysSheet, sysIds, rows[i][COL.id - 1], STATUS.DUP_PHONE);
+        setSysStatus_(sysSheet, sysIds, rows[i][cId], STATUS.DUP_PHONE);
         job.skipped.dup++;
         return;
       }
       if (norm) index.phones[norm] = true;
-      rows[i][COL.phone - 1] = phone || NO_PHONE;
-      outSheet.getRange(i + 2, COL.phone).setValue(rows[i][COL.phone - 1]);
+      rows[i][cPhone] = phone || NO_PHONE;
+      outSheet.getRange(i + 2, cPhone + 1).setValue(rows[i][cPhone]);
+      if (p && p.websiteUri && String(rows[i][cWeb]) === '') {
+        rows[i][cWeb] = p.websiteUri;
+        outSheet.getRange(i + 2, cWeb + 1).setValue(p.websiteUri);
+      }
       if (phone) job.phones++;
     });
     cursor += batch.length;
@@ -719,6 +750,21 @@ function sheet_(name) {
 function readBody_(sh, cols) {
   var n = sh.getLastRow() - 1;
   return n > 0 ? sh.getRange(2, 1, n, cols).getValues() : [];
+}
+
+/** 讀標題列，回傳 { 標題: 欄號(從 1 開始) }。 */
+function outCols_(sh) {
+  var header = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
+  var cols = {};
+  header.forEach(function (h, i) { if (h !== '' && !(h in cols)) cols[String(h)] = i + 1; });
+  return cols;
+}
+
+function makeRow_(cols, width, record) {
+  var row = [];
+  for (var i = 0; i < width; i++) row.push('');
+  Object.keys(record).forEach(function (k) { if (cols[k]) row[cols[k] - 1] = record[k]; });
+  return row;
 }
 
 function countWhere_(name, col, test) {
